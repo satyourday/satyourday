@@ -1,0 +1,1012 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Plus,
+  Search,
+  FolderOpen,
+  LogOut,
+  X,
+  Upload,
+  LayoutGrid,
+  CheckSquare,
+  Trash2,
+  Tag,
+  Menu,
+} from "lucide-react";
+import {
+  AuthState,
+  Board,
+  CATEGORY_LABELS,
+  ReferenceCategory,
+  VaultReference,
+} from "@/lib/types";
+import { createClient } from "@/lib/supabase/client";
+import { ReferenceCard } from "./ReferenceCard";
+import { DetailModal } from "./DetailModal";
+import { AddReferenceModal } from "./AddReferenceModal";
+import { BoardsModal } from "./BoardsModal";
+import { PitchDeckHome, type DeckCardData } from "./PitchDeckHome";
+import { NavDrawer } from "./NavDrawer";
+import { PortfolioView } from "./PortfolioView";
+
+interface VaultClientProps {
+  initialItems: VaultReference[];
+  initialBoards: Board[];
+  auth: AuthState;
+}
+
+const CATEGORY_TABS: Array<ReferenceCategory | "all"> = [
+  "all",
+  "photo",
+  "video",
+  "motion",
+  "graphic-design",
+];
+
+function extractDroppedUrl(dt: DataTransfer | null): string | null {
+  if (!dt) return null;
+
+  // 1. Parse text/html (cross-tab drag of an <a><img/></a> from Pinterest/Behance/web)
+  const html = dt.getData("text/html") || "";
+  if (html) {
+    const hrefMatch = html.match(/href=["'](https?:\/\/[^"']+)["']/i);
+    if (hrefMatch?.[1] && !hrefMatch[1].startsWith("javascript:")) {
+      if (/pinterest\.[^/]+\/pin\/|behance\.net\/gallery\/|dribbble\.com\/shots\//i.test(hrefMatch[1])) {
+        return hrefMatch[1].replace(/&amp;/g, "&");
+      }
+    }
+    const imgMatch = html.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i);
+    if (hrefMatch?.[1]) return hrefMatch[1].replace(/&amp;/g, "&");
+    if (imgMatch?.[1]) return imgMatch[1].replace(/&amp;/g, "&");
+  }
+
+  // 2. text/uri-list (standard browser drag URL)
+  const uriList = dt.getData("text/uri-list") || "";
+  if (uriList) {
+    const first = uriList
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line && !line.startsWith("#") && /^https?:\/\//i.test(line));
+    if (first) return first;
+  }
+
+  // 3. text/plain fallback (handles URLs embedded in text)
+  const plain = (dt.getData("text/plain") || "").trim();
+  const urlInPlain = plain.match(/https?:\/\/[^\s"'<>]+/i);
+  if (urlInPlain?.[0]) {
+    return urlInPlain[0];
+  }
+
+  return null;
+}
+
+export function VaultClient({
+  initialItems,
+  initialBoards,
+  auth,
+}: VaultClientProps) {
+  const [items, setItems] = useState<VaultReference[]>(initialItems);
+  const [boards, setBoards] = useState<Board[]>(initialBoards);
+  const canEdit = auth.canEdit;
+  const [view, setView] = useState<"home" | "portfolio" | "gallery">("home");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [category, setCategory] = useState<ReferenceCategory | "all">("all");
+  const [boardId, setBoardId] = useState<string>("all");
+  const [activeTag, setActiveTag] = useState<string>("");
+  const [search, setSearch] = useState<string>("");
+  const [columns, setColumns] = useState<number>(4);
+
+  const [selectedItem, setSelectedItem] = useState<VaultReference | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [boardsOpen, setBoardsOpen] = useState(false);
+  const [initialUrl, setInitialUrl] = useState<string>("");
+  const [initialFile, setInitialFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Bulk selection state
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkTagInput, setBulkTagInput] = useState("");
+  const [showBulkTag, setShowBulkTag] = useState(false);
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      if (next.size > 0) setSelectionMode(true);
+      return next;
+    });
+  }, []);
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+    setSelectionMode(false);
+    setShowBulkTag(false);
+    setBulkTagInput("");
+  }, []);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2800);
+  }, []);
+
+  // Global Cmd/Ctrl + V paste listener for quick link capture (owner only)
+  useEffect(() => {
+    if (!canEdit) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (addOpen || selectedItem || boardsOpen) return;
+
+      const text = e.clipboardData?.getData("text/plain")?.trim() || "";
+      if (/^https?:\/\/\S+$/i.test(text)) {
+        e.preventDefault();
+        setInitialFile(null);
+        setInitialUrl(text);
+        setAddOpen(true);
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [canEdit, addOpen, selectedItem, boardsOpen]);
+
+  // Global drag-and-drop overlay for local files AND cross-tab links/images (owner only)
+  useEffect(() => {
+    if (!canEdit) return;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearHideTimer = () => {
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+    };
+
+    const scheduleHide = () => {
+      clearHideTimer();
+      hideTimer = setTimeout(() => {
+        setIsDragging(false);
+      }, 180);
+    };
+
+    const onDragOver = (e: DragEvent) => {
+      // Must ALWAYS call preventDefault() so the browser enables dropping
+      // links/images dragged across split-screen windows.
+      e.preventDefault();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = "copy";
+      }
+      setIsDragging(true);
+      scheduleHide();
+    };
+
+    const onDragEnter = (e: DragEvent) => {
+      e.preventDefault();
+      setIsDragging(true);
+      scheduleHide();
+    };
+
+    const onDragEnd = () => {
+      clearHideTimer();
+      setIsDragging(false);
+    };
+
+    const onDrop = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      clearHideTimer();
+      setIsDragging(false);
+
+      const file = e.dataTransfer?.files?.[0];
+      if (file) {
+        setInitialUrl("");
+        setInitialFile(file);
+        setAddOpen(true);
+        return;
+      }
+
+      const droppedUrl = extractDroppedUrl(e.dataTransfer);
+      if (droppedUrl) {
+        setInitialFile(null);
+        setInitialUrl(droppedUrl);
+        setAddOpen(true);
+      } else {
+        notify("Could not detect a link or file. Try Cmd/Ctrl + V.");
+      }
+    };
+
+    document.addEventListener("dragenter", onDragEnter, true);
+    document.addEventListener("dragover", onDragOver, true);
+    document.addEventListener("dragend", onDragEnd, true);
+    document.addEventListener("drop", onDrop, true);
+    return () => {
+      clearHideTimer();
+      document.removeEventListener("dragenter", onDragEnter, true);
+      document.removeEventListener("dragover", onDragOver, true);
+      document.removeEventListener("dragend", onDragEnd, true);
+      document.removeEventListener("drop", onDrop, true);
+    };
+  }, [canEdit, notify]);
+
+  const boardMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const b of boards) map[b.id] = b.name;
+    return map;
+  }, [boards]);
+
+  const boardCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: items.length };
+    for (const item of items) {
+      if (item.board_id) {
+        counts[item.board_id] = (counts[item.board_id] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [items]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<ReferenceCategory | "all", number> = {
+      all: items.length,
+      photo: 0,
+      video: 0,
+      motion: 0,
+      "graphic-design": 0,
+    };
+    for (const item of items) {
+      counts[item.category] = (counts[item.category] || 0) + 1;
+    }
+    return counts;
+  }, [items]);
+
+  const handleSelectDeckCard = useCallback((card: DeckCardData) => {
+    setActiveTag("");
+    setSearch("");
+    if (card.target.kind === "all") {
+      setCategory("all");
+      setBoardId("all");
+    } else if (card.target.kind === "category") {
+      setCategory(card.target.category);
+      setBoardId("all");
+    } else {
+      setCategory("all");
+      setBoardId(card.target.boardId);
+    }
+    setView("gallery");
+  }, []);
+
+  const allTags = useMemo(() => {
+    const freq: Record<string, number> = {};
+    for (const item of items) {
+      if (category !== "all" && item.category !== category) continue;
+      if (boardId !== "all" && item.board_id !== boardId) continue;
+      for (const t of item.tags) {
+        freq[t] = (freq[t] || 0) + 1;
+      }
+    }
+    return Object.entries(freq)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([tag]) => tag);
+  }, [items, category, boardId]);
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((item) => {
+      if (category !== "all" && item.category !== category) return false;
+      if (boardId !== "all" && item.board_id !== boardId) return false;
+      if (activeTag && !item.tags.includes(activeTag)) return false;
+      if (q) {
+        const hay = `${item.title} ${item.notes} ${item.source_domain || ""} ${item.tags.join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [items, category, boardId, activeTag, search]);
+
+  const columnClass = useMemo(() => {
+    switch (columns) {
+      case 2:
+        return "columns-1 sm:columns-2";
+      case 3:
+        return "columns-1 sm:columns-2 lg:columns-3";
+      case 4:
+        return "columns-2 md:columns-3 lg:columns-4";
+      case 5:
+        return "columns-2 md:columns-3 lg:columns-4 xl:columns-5";
+      case 6:
+        return "columns-2 sm:columns-3 md:columns-4 lg:columns-5 xl:columns-6";
+      default:
+        return "columns-2 md:columns-3 lg:columns-4";
+    }
+  }, [columns]);
+
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    window.location.href = "/login";
+  };
+
+  const openAddModal = () => {
+    setInitialUrl("");
+    setInitialFile(null);
+    setAddOpen(true);
+  };
+
+  const selectedIndex = useMemo(() => {
+    if (!selectedItem) return -1;
+    return filteredItems.findIndex((x) => x.id === selectedItem.id);
+  }, [selectedItem, filteredItems]);
+
+  const handleBulkUpdate = async (patch: {
+    board_id?: string | null;
+    category?: ReferenceCategory;
+    add_tags?: string[];
+  }) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/references/bulk", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, ...patch }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Bulk update failed.");
+      const updatedMap = new Map<string, VaultReference>();
+      for (const row of data.items as VaultReference[]) {
+        updatedMap.set(row.id, row);
+      }
+      setItems((prev) => prev.map((item) => updatedMap.get(item.id) || item));
+      notify(`Updated ${ids.length} ${ids.length === 1 ? "item" : "items"}.`);
+      clearSelection();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Bulk update failed.");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/references/bulk", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Bulk delete failed.");
+      const idSet = new Set(ids);
+      setItems((prev) => prev.filter((item) => !idSet.has(item.id)));
+      notify(`Deleted ${ids.length} ${ids.length === 1 ? "item" : "items"}.`);
+      clearSelection();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Bulk delete failed.");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleSelectAllFiltered = () => {
+    setSelectionMode(true);
+    setSelectedIds(new Set(filteredItems.map((i) => i.id)));
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FAFAFA] text-[#181818]">
+      {/* Sticky Behance-style Studio Header */}
+      <header className="sticky top-0 z-30 border-b border-[#D8D7D0] bg-[#FAFAFA]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1920px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          {/* Left: Burger menu + Brand Wordmark */}
+          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D8D7D0] bg-white text-[#181818] transition-colors hover:border-[#181818] hover:bg-[#F3F2EC]"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setView("home");
+                setCategory("all");
+                setBoardId("all");
+                setActiveTag("");
+                setSearch("");
+                clearSelection();
+              }}
+              className="flex shrink-0 items-baseline gap-1.5 text-left"
+            >
+              <span className="text-[20px] font-black tracking-[-0.04em] text-[#181818]">
+                Vault
+              </span>
+              <span className="font-serif-editorial text-[21px] font-normal italic text-[#6B6B68]">
+                by Satyourday
+              </span>
+            </button>
+          </div>
+
+          {/* Center Behance-style Search Pill */}
+          <div className="relative hidden max-w-xl flex-1 md:block">
+            <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#6B6B68]" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                if (e.target.value.trim() && view === "home") {
+                  setView("gallery");
+                }
+              }}
+              placeholder="Search titles, tags, notes, or domain..."
+              className="w-full rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/60 py-2 pr-9 pl-11 text-sm text-[#181818] placeholder-[#6B6B68] outline-none transition-all focus:border-[#181818] focus:bg-white"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-0.5 text-[#6B6B68] hover:text-[#181818]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Right Controls */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            {!canEdit && (
+              <span className="rounded-full border border-[#D8D7D0] bg-[#F3F2EC] px-2.5 py-1 font-mono-editorial text-[9px] uppercase tracking-[0.08em] text-[#6B6B68]">
+                Read Only
+              </span>
+            )}
+
+            {canEdit && auth.mode === "local" && (
+              <span className="hidden rounded-full border border-[#D8D7D0] bg-[#F3F2EC] px-2.5 py-1 font-mono-editorial text-[9px] uppercase tracking-[0.08em] text-[#6B6B68] xl:inline-flex">
+                Local Preview
+              </span>
+            )}
+
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setBoardsOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D8D7D0] bg-white px-3.5 py-2 text-xs font-semibold text-[#181818] transition-colors hover:border-[#181818] hover:bg-[#F3F2EC]"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Boards</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openAddModal}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-4 py-2 text-xs font-semibold text-[#F5F5F2] transition-all hover:bg-[#0B0B0D]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add</span>
+                </button>
+              </>
+            )}
+
+            {auth.mode === "supabase" && canEdit && (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                title={`Sign out (${auth.email || ""})`}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D8D7D0] bg-white text-[#6B6B68] transition-colors hover:border-[#181818] hover:text-[#181818]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            )}
+
+            {auth.mode === "supabase" && !canEdit && (
+              <a
+                href="/login"
+                className="inline-flex items-center rounded-full bg-[#181818] px-4 py-2 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D]"
+              >
+                Sign in
+              </a>
+            )}
+          </div>
+        </div>
+
+        {/* Filter Bar (Gallery View only) */}
+        {view === "gallery" && (
+        <div className="border-t border-[#D8D7D0]/70 bg-[#FAFAFA]">
+          <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              {CATEGORY_TABS.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setCategory(cat);
+                    setActiveTag("");
+                  }}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 ${
+                    category === cat
+                      ? "bg-[#181818] text-[#F5F5F2]"
+                      : "text-[#6B6B68] hover:bg-[#F3F2EC] hover:text-[#181818]"
+                  }`}
+                >
+                  {CATEGORY_LABELS[cat]}
+                </button>
+              ))}
+
+              <span className="mx-1.5 h-4 w-px shrink-0 bg-[#D8D7D0]" />
+
+              <button
+                type="button"
+                onClick={() => setBoardId("all")}
+                className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+                  boardId === "all"
+                    ? "border-[#181818] bg-[#F3F2EC] text-[#181818]"
+                    : "border-transparent text-[#6B6B68] hover:bg-[#F3F2EC] hover:text-[#181818]"
+                }`}
+              >
+                All Boards
+              </button>
+              {boards.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setBoardId(boardId === b.id ? "all" : b.id)}
+                  className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+                    boardId === b.id
+                      ? "border-[#181818] bg-[#F3F2EC] text-[#181818]"
+                      : "border-transparent text-[#6B6B68] hover:bg-[#F3F2EC] hover:text-[#181818]"
+                  }`}
+                >
+                  {b.name}
+                </button>
+              ))}
+            </div>
+
+            {/* Right: Select toggle + Item count + Masonry Density Slider */}
+            <div className="hidden items-center gap-3.5 lg:flex">
+              {canEdit && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectionMode) clearSelection();
+                      else setSelectionMode(true);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                      selectionMode
+                        ? "border-[#181818] bg-[#181818] text-[#F5F5F2]"
+                        : "border-[#D8D7D0] bg-white text-[#181818] hover:border-[#181818] hover:bg-[#F3F2EC]"
+                    }`}
+                  >
+                    <CheckSquare className="h-3 w-3" />
+                    <span>{selectionMode ? "Done" : "Select"}</span>
+                  </button>
+                  <span className="h-4 w-px bg-[#D8D7D0]" />
+                </>
+              )}
+              <span className="font-mono-editorial text-[10px] uppercase tracking-[0.08em] text-[#6B6B68]">
+                {filteredItems.length} {filteredItems.length === 1 ? "item" : "items"}
+              </span>
+              <div className="flex items-center gap-2">
+                <LayoutGrid className="h-3.5 w-3.5 text-[#6B6B68]" />
+                <input
+                  type="range"
+                  min={2}
+                  max={6}
+                  step={1}
+                  value={columns}
+                  onChange={(e) => setColumns(Number(e.target.value))}
+                  aria-label="Masonry column density"
+                  className="vault-slider w-20"
+                />
+                <span className="w-5 font-mono-editorial text-[10px] text-[#6B6B68]">
+                  {columns}c
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile Search */}
+          <div className="px-4 pb-3 md:hidden">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B68]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search titles, tags, notes..."
+                className="w-full rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/60 py-2 pr-4 pl-9 text-sm outline-none focus:border-[#181818] focus:bg-white"
+              />
+            </div>
+          </div>
+        </div>
+        )}
+      </header>
+
+      {view === "home" ? (
+        <PitchDeckHome
+          items={items}
+          boards={boards}
+          onSelectCard={handleSelectDeckCard}
+          onEnterAll={() => {
+            setCategory("all");
+            setBoardId("all");
+            setActiveTag("");
+            setView("gallery");
+          }}
+        />
+      ) : view === "portfolio" ? (
+        <PortfolioView
+          canEdit={canEdit}
+          onGoHome={() => {
+            setView("home");
+            clearSelection();
+          }}
+          onGoReferences={() => {
+            setCategory("all");
+            setBoardId("all");
+            setActiveTag("");
+            setView("gallery");
+          }}
+        />
+      ) : (
+        <>
+      {/* Subtle Tag Strip */}
+      {allTags.length > 0 && (
+        <div className="mx-auto flex max-w-[1920px] items-center gap-2 overflow-x-auto px-4 pt-4 sm:px-6 lg:px-8 no-scrollbar">
+          {activeTag && (
+            <button
+              type="button"
+              onClick={() => setActiveTag("")}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#181818] px-2.5 py-1 font-mono-editorial text-[10px] text-[#F5F5F2]"
+            >
+              <span>#{activeTag}</span>
+              <X className="h-3 w-3" />
+            </button>
+          )}
+          {allTags
+            .filter((t) => t !== activeTag)
+            .map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setActiveTag(tag)}
+                className="shrink-0 rounded-full border border-[#D8D7D0]/80 bg-white px-2.5 py-1 font-mono-editorial text-[10px] text-[#6B6B68] transition-colors hover:border-[#181818] hover:text-[#181818]"
+              >
+                #{tag}
+              </button>
+            ))}
+          {canEdit && (
+            <span className="ml-auto hidden shrink-0 font-mono-editorial text-[10px] text-[#6B6B68]/80 xl:inline">
+              Tip: Cmd/Ctrl + V any link anywhere to save
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Main Masonry Waterfall Gallery */}
+      <main className="mx-auto max-w-[1920px] px-4 py-6 sm:px-6 lg:px-8">
+        {filteredItems.length === 0 ? (
+          <div className="flex min-h-[50vh] flex-col items-center justify-center rounded-[8px] border border-dashed border-[#D8D7D0] bg-[#F3F2EC]/40 px-6 py-16 text-center">
+            <p className="font-serif-editorial text-3xl italic text-[#181818]">
+              Nothing matches this filter yet.
+            </p>
+            <p className="mt-2 max-w-sm text-sm text-[#6B6B68]">
+              Paste a link from anywhere (Cmd/Ctrl + V), drag a file onto the page, or click Add.
+            </p>
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-5 py-2.5 text-xs font-semibold text-[#F5F5F2] hover:bg-[#0B0B0D]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Reference</span>
+            </button>
+          </div>
+        ) : (
+          <div className={`${columnClass} gap-5`}>
+            {filteredItems.map((item, idx) => (
+              <ReferenceCard
+                key={item.id}
+                item={item}
+                boardName={item.board_id ? boardMap[item.board_id] : undefined}
+                index={idx}
+                selected={canEdit && selectedIds.has(item.id)}
+                selectionMode={canEdit && selectionMode}
+                onToggleSelect={canEdit ? toggleSelect : undefined}
+                onOpen={setSelectedItem}
+              />
+            ))}
+          </div>
+        )}
+      </main>
+        </>
+      )}
+
+      {/* Global Drag & Drop Overlay (responsive for split-screen windows) */}
+      {isDragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#0B0B0D]/75 p-4 backdrop-blur-sm sm:p-8">
+          <div className="flex h-full w-full flex-col items-center justify-center rounded-[12px] border-2 border-dashed border-[#F5F5F2] px-6 py-10 text-center text-[#F5F5F2]">
+            <Upload className="mb-3 h-9 w-9" />
+            <p className="text-xl font-bold tracking-[-0.03em] sm:text-2xl">
+              Drop link, image, or file
+            </p>
+            <p className="mt-1 font-mono-editorial text-[11px] text-[#F5F5F2]/80">
+              Auto-detects Pinterest pins, web links, images & videos
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-out Navigation Drawer */}
+      <NavDrawer
+        open={menuOpen}
+        view={view}
+        activeCategory={category}
+        activeBoardId={boardId}
+        boards={boards}
+        categoryCounts={categoryCounts}
+        boardCounts={boardCounts}
+        canEdit={canEdit}
+        onClose={() => setMenuOpen(false)}
+        onGoHome={() => {
+          setView("home");
+          clearSelection();
+        }}
+        onGoPortfolio={() => {
+          setView("portfolio");
+          clearSelection();
+        }}
+        onSelectCategory={(cat) => {
+          setCategory(cat);
+          setBoardId("all");
+          setActiveTag("");
+          setView("gallery");
+        }}
+        onSelectBoard={(id) => {
+          setCategory("all");
+          setBoardId(id);
+          setActiveTag("");
+          setView("gallery");
+        }}
+        onOpenAdd={openAddModal}
+        onOpenBoards={() => setBoardsOpen(true)}
+      />
+
+      {/* Modals */}
+      <DetailModal
+        item={selectedItem}
+        boards={boards}
+        readOnly={!canEdit}
+        hasPrev={selectedIndex > 0}
+        hasNext={selectedIndex >= 0 && selectedIndex < filteredItems.length - 1}
+        positionLabel={
+          selectedIndex >= 0
+            ? `${selectedIndex + 1} / ${filteredItems.length}`
+            : undefined
+        }
+        onPrev={() => {
+          if (selectedIndex > 0) {
+            setSelectedItem(filteredItems[selectedIndex - 1]);
+          }
+        }}
+        onNext={() => {
+          if (selectedIndex >= 0 && selectedIndex < filteredItems.length - 1) {
+            setSelectedItem(filteredItems[selectedIndex + 1]);
+          }
+        }}
+        onClose={() => setSelectedItem(null)}
+        onUpdated={(updated) => {
+          setItems((prev) =>
+            prev.map((x) => (x.id === updated.id ? updated : x))
+          );
+          setSelectedItem(updated);
+        }}
+        onDeleted={(id) => {
+          setItems((prev) => prev.filter((x) => x.id !== id));
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          });
+        }}
+        onNotify={notify}
+      />
+
+      <AddReferenceModal
+        open={addOpen}
+        boards={boards}
+        existingItems={items}
+        initialUrl={initialUrl}
+        initialFile={initialFile}
+        onClose={() => setAddOpen(false)}
+        onCreated={(created) => {
+          setItems((prev) => [created, ...prev]);
+        }}
+        onOpenExisting={(existing) => setSelectedItem(existing)}
+        onNotify={notify}
+      />
+
+      <BoardsModal
+        open={boardsOpen}
+        boards={boards}
+        activeBoardId={boardId}
+        counts={boardCounts}
+        onClose={() => setBoardsOpen(false)}
+        onSelectBoard={setBoardId}
+        onCreated={(board) => {
+          setBoards((prev) =>
+            [...prev, board].sort((a, b) => a.name.localeCompare(b.name))
+          );
+        }}
+        onDeleted={(id) => {
+          setBoards((prev) => prev.filter((b) => b.id !== id));
+          setItems((prev) =>
+            prev.map((item) =>
+              item.board_id === id ? { ...item, board_id: null } : item
+            )
+          );
+          if (boardId === id) setBoardId("all");
+        }}
+        onNotify={notify}
+      />
+
+      {/* Floating Bulk Action Bar */}
+      {canEdit && selectedIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 z-40 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-full border border-white/15 bg-[#181818] px-4 py-2.5 text-[#F5F5F2] shadow-2xl animate-modal-enter">
+          <span className="px-1 font-mono-editorial text-[11px] font-bold">
+            {selectedIds.size} selected
+          </span>
+
+          <button
+            type="button"
+            onClick={handleSelectAllFiltered}
+            className="rounded-full px-2.5 py-1 text-[11px] text-[#F5F5F2]/80 transition-colors hover:bg-white/10 hover:text-[#F5F5F2]"
+          >
+            All ({filteredItems.length})
+          </button>
+
+          <span className="h-4 w-px bg-white/20" />
+
+          <select
+            disabled={bulkBusy}
+            defaultValue=""
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val === "") return;
+              void handleBulkUpdate({ board_id: val === "__none__" ? null : val });
+              e.target.value = "";
+            }}
+            aria-label="Move selected to board"
+            className="rounded-full border border-white/20 bg-[#1A1A1C] px-3 py-1 text-[11px] font-medium text-[#F5F5F2] outline-none hover:border-white/40 disabled:opacity-50"
+          >
+            <option value="" disabled>
+              Move to board...
+            </option>
+            <option value="__none__">No board</option>
+            {boards.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            disabled={bulkBusy}
+            defaultValue=""
+            onChange={(e) => {
+              const val = e.target.value as ReferenceCategory | "";
+              if (!val) return;
+              void handleBulkUpdate({ category: val });
+              e.target.value = "";
+            }}
+            aria-label="Set category for selected"
+            className="rounded-full border border-white/20 bg-[#1A1A1C] px-3 py-1 text-[11px] font-medium text-[#F5F5F2] outline-none hover:border-white/40 disabled:opacity-50"
+          >
+            <option value="" disabled>
+              Set category...
+            </option>
+            {(["photo", "video", "motion", "graphic-design"] as ReferenceCategory[]).map(
+              (cat) => (
+                <option key={cat} value={cat}>
+                  {CATEGORY_LABELS[cat]}
+                </option>
+              )
+            )}
+          </select>
+
+          {showBulkTag ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const tags = bulkTagInput
+                  .split(",")
+                  .map((t) => t.trim().toLowerCase())
+                  .filter(Boolean);
+                if (tags.length > 0) {
+                  void handleBulkUpdate({ add_tags: tags });
+                }
+              }}
+              className="flex items-center gap-1"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={bulkTagInput}
+                onChange={(e) => setBulkTagInput(e.target.value)}
+                placeholder="tag1, tag2"
+                className="w-28 rounded-full border border-white/25 bg-[#0B0B0D] px-2.5 py-1 text-[11px] text-[#F5F5F2] outline-none focus:border-white"
+              />
+              <button
+                type="submit"
+                disabled={bulkBusy}
+                className="rounded-full bg-[#F5F5F2] px-2.5 py-1 text-[11px] font-bold text-[#181818]"
+              >
+                Add
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => setShowBulkTag(true)}
+              className="inline-flex items-center gap-1 rounded-full border border-white/20 px-3 py-1 text-[11px] font-medium text-[#F5F5F2] transition-colors hover:bg-white/10 disabled:opacity-50"
+            >
+              <Tag className="h-3 w-3" />
+              <span>Tag</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={handleBulkDelete}
+            className="inline-flex items-center gap-1 rounded-full bg-[#FAFAFA] px-3 py-1 text-[11px] font-semibold text-[#181818] transition-colors hover:bg-[#F3F2EC] disabled:opacity-50"
+          >
+            <Trash2 className="h-3 w-3" />
+            <span>Delete</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={clearSelection}
+            aria-label="Clear selection"
+            className="flex h-6 w-6 items-center justify-center rounded-full text-[#F5F5F2]/70 transition-colors hover:bg-white/15 hover:text-[#F5F5F2]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Minimal Toast */}
+      {toast && (
+        <div
+          className={`fixed right-6 z-50 rounded-full bg-[#181818] px-5 py-2.5 text-xs font-semibold text-[#F5F5F2] shadow-lg animate-modal-enter ${
+            selectedIds.size > 0 ? "bottom-24" : "bottom-6"
+          }`}
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
