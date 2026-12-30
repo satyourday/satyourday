@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light only;
   --studio-white: #fafafa;
   --warm-paper: #f3f2ec;
   --obsidian: #0b0b0d;
@@ -15,11 +16,19 @@
 @layer base {
   html,
   body {
+    color-scheme: light only;
     background-color: var(--studio-white);
     color: var(--ink-primary);
     font-family: "Satoshi", -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  input,
+  textarea,
+  select {
+    color-scheme: light only;
+    color: var(--ink-primary);
   }
 
   ::selection {
