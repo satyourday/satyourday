@@ -25,6 +25,7 @@ import {
 
 interface PortfolioViewProps {
   canEdit: boolean;
+  embedded?: boolean;
   onGoReferences: () => void;
   onGoHome: () => void;
 }
@@ -44,6 +45,7 @@ const CATEGORIES: PortfolioCategory[] = [
 
 export function PortfolioView({
   canEdit,
+  embedded = false,
   onGoReferences,
   onGoHome,
 }: PortfolioViewProps) {
@@ -272,9 +274,10 @@ export function PortfolioView({
   };
 
   return (
-    <main className="min-h-[calc(100dvh-65px)] bg-[#FAFAFA] px-6 py-12 sm:px-10 md:py-16">
+    <main className={`${embedded ? "py-14 md:py-18" : "min-h-[calc(100dvh-65px)] py-12 md:py-16"} bg-[#FAFAFA] px-6 sm:px-10`}>
       <div className="mx-auto max-w-6xl">
         {/* Header Bar */}
+        {!embedded && (
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#D8D7D0] pb-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#D8D7D0] bg-[#F3F2EC] px-3 py-1">
             <Sparkles className="h-3 w-3 text-[#181818]" />
@@ -306,20 +309,37 @@ export function PortfolioView({
             )}
           </div>
         </div>
+        )}
 
         {/* Title + Filter Pills */}
-        <div className="mt-10 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+        <div className={`${embedded ? "" : "mt-10"} flex flex-col justify-between gap-6 md:flex-row md:items-end`}>
           <div className="max-w-2xl">
-            <h1 className="text-[clamp(2.2rem,5vw,3.6rem)] font-black leading-[0.98] tracking-[-0.04em] text-[#181818]">
-              Karya pilihan{" "}
-              <span className="font-serif-editorial font-normal italic text-[#6B6B68]">
-                Satyourday.
-              </span>
-            </h1>
-            <p className="mt-4 text-sm leading-relaxed text-[#6B6B68] sm:text-base">
-              Kurasi project foto, motion, video, dan desain grafis. Terpisah
-              dari halaman References.
-            </p>
+            {embedded ? (
+              <>
+                <p className="font-mono-editorial text-[10px] uppercase tracking-[0.14em] text-[#6B6B68]">
+                  Selected Work
+                </p>
+                <h2 className="mt-2 text-[clamp(1.85rem,3.8vw,2.9rem)] font-black leading-[1.02] tracking-[-0.04em] text-[#181818]">
+                  Karya pilihan{" "}
+                  <span className="font-serif-editorial font-normal italic text-[#6B6B68]">
+                    Satyourday.
+                  </span>
+                </h2>
+              </>
+            ) : (
+              <>
+                <h1 className="text-[clamp(2.2rem,5vw,3.6rem)] font-black leading-[0.98] tracking-[-0.04em] text-[#181818]">
+                  Karya pilihan{" "}
+                  <span className="font-serif-editorial font-normal italic text-[#6B6B68]">
+                    Satyourday.
+                  </span>
+                </h1>
+                <p className="mt-4 text-sm leading-relaxed text-[#6B6B68] sm:text-base">
+                  Kurasi project foto, motion, video, dan desain grafis. Terpisah
+                  dari halaman References.
+                </p>
+              </>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -337,6 +357,19 @@ export function PortfolioView({
                 {PORTFOLIO_CATEGORY_LABELS[cat]}
               </button>
             ))}
+            {embedded && canEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  resetAdd();
+                  setAddOpen(true);
+                }}
+                className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-4 py-1.5 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Karya</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -410,7 +443,8 @@ export function PortfolioView({
           </div>
         )}
 
-        {/* CTA Footer */}
+        {/* CTA Footer (standalone view only) */}
+        {!embedded && (
         <div className="mt-16 flex flex-col items-start justify-between gap-6 rounded-[14px] border border-[#181818] bg-[#0B0B0D] p-8 text-[#F5F5F2] sm:p-10 md:flex-row md:items-center">
           <div>
             <p className="font-mono-editorial text-[10px] uppercase tracking-[0.12em] text-[#F5F5F2]/60">
@@ -444,6 +478,7 @@ export function PortfolioView({
             </button>
           </div>
         </div>
+        )}
       </div>
 
       {/* Add Karya Modal */}

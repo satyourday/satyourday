@@ -12,7 +12,8 @@ import {
   CheckSquare,
   Trash2,
   Tag,
-  Menu,
+  Instagram,
+  Share2,
 } from "lucide-react";
 import {
   AuthState,
@@ -26,9 +27,9 @@ import { ReferenceCard } from "./ReferenceCard";
 import { DetailModal } from "./DetailModal";
 import { AddReferenceModal } from "./AddReferenceModal";
 import { BoardsModal } from "./BoardsModal";
-import { PitchDeckHome, type DeckCardData } from "./PitchDeckHome";
-import { NavDrawer } from "./NavDrawer";
-import { PortfolioView } from "./PortfolioView";
+import { type DeckCardData } from "./PitchDeckHome";
+import { PortfolioHome } from "./PortfolioHome";
+import { AboutView } from "./AboutView";
 
 interface VaultClientProps {
   initialItems: VaultReference[];
@@ -89,8 +90,7 @@ export function VaultClient({
   const [items, setItems] = useState<VaultReference[]>(initialItems);
   const [boards, setBoards] = useState<Board[]>(initialBoards);
   const canEdit = auth.canEdit;
-  const [view, setView] = useState<"home" | "portfolio" | "gallery">("home");
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [view, setView] = useState<"work" | "references" | "about">("work");
   const [category, setCategory] = useState<ReferenceCategory | "all">("all");
   const [boardId, setBoardId] = useState<string>("all");
   const [activeTag, setActiveTag] = useState<string>("");
@@ -135,6 +135,49 @@ export function VaultClient({
       setToast((prev) => (prev === msg ? null : prev));
     }, 2800);
   }, []);
+
+  // Read URL deep-link params on mount (?tab=references&board=yearbook&category=motion)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const boardParam = params.get("board");
+    const catParam = params.get("category") as ReferenceCategory | null;
+
+    if (tabParam === "references" || boardParam || catParam) {
+      setView("references");
+      if (catParam && ["photo", "video", "motion", "graphic-design"].includes(catParam)) {
+        setCategory(catParam);
+      }
+      if (boardParam) {
+        const matched = boards.find(
+          (b) => b.slug === boardParam || b.id === boardParam
+        );
+        if (matched) setBoardId(matched.id);
+      }
+    } else if (tabParam === "about") {
+      setView("about");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Copy direct share link for clients (e.g. ?tab=references&board=yearbook)
+  const handleCopyShareLink = useCallback(async () => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.origin);
+    url.searchParams.set("tab", "references");
+    if (category !== "all") url.searchParams.set("category", category);
+    if (boardId !== "all") {
+      const b = boards.find((x) => x.id === boardId);
+      url.searchParams.set("board", b?.slug || boardId);
+    }
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      notify("Link moodboard disalin — siap dikirim ke klien!");
+    } catch {
+      notify(url.toString());
+    }
+  }, [boards, boardId, category, notify]);
 
   // Global Cmd/Ctrl + V paste listener for quick link capture (owner only)
   useEffect(() => {
@@ -284,7 +327,8 @@ export function VaultClient({
       setCategory("all");
       setBoardId(card.target.boardId);
     }
-    setView("gallery");
+    setView("references");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   const allTags = useMemo(() => {
@@ -410,90 +454,67 @@ export function VaultClient({
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#181818]">
-      {/* Sticky Behance-style Studio Header */}
+      {/* Sticky Horizontal Studio Header — Satyourday. */}
       <header className="sticky top-0 z-30 border-b border-[#D8D7D0] bg-[#FAFAFA]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1920px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          {/* Left: Burger menu + Brand Wordmark */}
-          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D8D7D0] bg-white text-[#181818] transition-colors hover:border-[#181818] hover:bg-[#F3F2EC]"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
+          {/* Left: Satyourday. Wordmark */}
+          <button
+            type="button"
+            onClick={() => {
+              setView("work");
+              setCategory("all");
+              setBoardId("all");
+              setActiveTag("");
+              setSearch("");
+              clearSelection();
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="flex shrink-0 items-baseline text-left"
+          >
+            <span className="text-[22px] font-black tracking-[-0.045em] text-[#181818]">
+              Satyourday<span className="text-[#6B6B68]">.</span>
+            </span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setView("home");
-                setCategory("all");
-                setBoardId("all");
-                setActiveTag("");
-                setSearch("");
-                clearSelection();
-              }}
-              className="flex shrink-0 items-baseline gap-1.5 text-left"
-            >
-              <span className="text-[20px] font-black tracking-[-0.04em] text-[#181818]">
-                Vault
-              </span>
-              <span className="font-serif-editorial text-[21px] font-normal italic text-[#6B6B68]">
-                by Satyourday
-              </span>
-            </button>
-          </div>
-
-          {/* Center Behance-style Search Pill */}
-          <div className="relative hidden max-w-xl flex-1 md:block">
-            <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#6B6B68]" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                if (e.target.value.trim() && view === "home") {
-                  setView("gallery");
-                }
-              }}
-              placeholder="Search titles, tags, notes, or domain..."
-              className="w-full rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/60 py-2 pr-9 pl-11 text-sm text-[#181818] placeholder-[#6B6B68] outline-none transition-all focus:border-[#181818] focus:bg-white"
-            />
-            {search && (
+          {/* Center: Clean Horizontal Nav Tabs */}
+          <nav className="flex items-center gap-1 rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/70 p-1">
+            {(
+              [
+                { id: "work", label: "Work" },
+                { id: "references", label: "References" },
+                { id: "about", label: "About" },
+              ] as const
+            ).map((tab) => (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => setSearch("")}
-                className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-0.5 text-[#6B6B68] hover:text-[#181818]"
+                onClick={() => {
+                  setView(tab.id);
+                  clearSelection();
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 sm:px-4 ${
+                  view === tab.id
+                    ? "bg-[#181818] text-[#F5F5F2]"
+                    : "text-[#6B6B68] hover:text-[#181818]"
+                }`}
               >
-                <X className="h-3.5 w-3.5" />
+                {tab.label}
               </button>
-            )}
-          </div>
+            ))}
+          </nav>
 
           {/* Right Controls */}
-          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-            {!canEdit && (
-              <span className="rounded-full border border-[#D8D7D0] bg-[#F3F2EC] px-2.5 py-1 font-mono-editorial text-[9px] uppercase tracking-[0.08em] text-[#6B6B68]">
-                Read Only
-              </span>
-            )}
-
-            {canEdit && auth.mode === "local" && (
-              <span className="hidden rounded-full border border-[#D8D7D0] bg-[#F3F2EC] px-2.5 py-1 font-mono-editorial text-[9px] uppercase tracking-[0.08em] text-[#6B6B68] xl:inline-flex">
-                Local Preview
-              </span>
-            )}
-
-            {canEdit && (
+          <div className="flex shrink-0 items-center gap-2">
+            {view === "references" && canEdit && (
               <>
                 <button
                   type="button"
                   onClick={() => setBoardsOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D8D7D0] bg-white px-3.5 py-2 text-xs font-semibold text-[#181818] transition-colors hover:border-[#181818] hover:bg-[#F3F2EC]"
+                  className="hidden items-center gap-1.5 rounded-full border border-[#D8D7D0] bg-white px-3.5 py-2 text-xs font-semibold text-[#181818] transition-colors hover:border-[#181818] hover:bg-[#F3F2EC] sm:inline-flex"
                 >
                   <FolderOpen className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Boards</span>
+                  <span>Boards</span>
                 </button>
 
                 <button
@@ -502,9 +523,21 @@ export function VaultClient({
                   className="inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-4 py-2 text-xs font-semibold text-[#F5F5F2] transition-all hover:bg-[#0B0B0D]"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>Add</span>
+                  <span className="hidden sm:inline">Add</span>
                 </button>
               </>
+            )}
+
+            {(view !== "references" || !canEdit) && (
+              <a
+                href="https://www.instagram.com/satyourday.io/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden items-center gap-1.5 rounded-full bg-[#181818] px-4 py-2 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D] md:inline-flex"
+              >
+                <Instagram className="h-3.5 w-3.5" />
+                <span>DM Instagram</span>
+              </a>
             )}
 
             {auth.mode === "supabase" && canEdit && (
@@ -521,7 +554,7 @@ export function VaultClient({
             {auth.mode === "supabase" && !canEdit && (
               <a
                 href="/login"
-                className="inline-flex items-center rounded-full bg-[#181818] px-4 py-2 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D]"
+                className="inline-flex items-center rounded-full border border-[#D8D7D0] bg-white px-3.5 py-2 text-xs font-semibold text-[#181818] transition-colors hover:border-[#181818]"
               >
                 Sign in
               </a>
@@ -529,8 +562,8 @@ export function VaultClient({
           </div>
         </div>
 
-        {/* Filter Bar (Gallery View only) */}
-        {view === "gallery" && (
+        {/* Filter Bar (References / Vault View only) */}
+        {view === "references" && (
         <div className="border-t border-[#D8D7D0]/70 bg-[#FAFAFA]">
           <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
             <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
@@ -581,8 +614,38 @@ export function VaultClient({
               ))}
             </div>
 
-            {/* Right: Select toggle + Item count + Masonry Density Slider */}
-            <div className="hidden items-center gap-3.5 lg:flex">
+            {/* Right: Share Link + Search + Select + Item count + Masonry Density Slider */}
+            <div className="hidden items-center gap-3 lg:flex">
+              <div className="relative w-52 xl:w-64">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B68]" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari referensi..."
+                  className="w-full rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/60 py-1.5 pr-7 pl-8 text-xs text-[#181818] placeholder-[#6B6B68] outline-none focus:border-[#181818] focus:bg-white"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#6B6B68] hover:text-[#181818]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyShareLink()}
+                title="Copy direct share link for client"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D8D7D0] bg-white px-3 py-1 text-[11px] font-semibold text-[#181818] transition-colors hover:border-[#181818] hover:bg-[#F3F2EC]"
+              >
+                <Share2 className="h-3 w-3" />
+                <span>Share Link</span>
+              </button>
+
               {canEdit && (
                 <>
                   <button
@@ -600,9 +663,10 @@ export function VaultClient({
                     <CheckSquare className="h-3 w-3" />
                     <span>{selectionMode ? "Done" : "Select"}</span>
                   </button>
-                  <span className="h-4 w-px bg-[#D8D7D0]" />
                 </>
               )}
+
+              <span className="h-4 w-px bg-[#D8D7D0]" />
               <span className="font-mono-editorial text-[10px] uppercase tracking-[0.08em] text-[#6B6B68]">
                 {filteredItems.length} {filteredItems.length === 1 ? "item" : "items"}
               </span>
@@ -642,30 +706,32 @@ export function VaultClient({
         )}
       </header>
 
-      {view === "home" ? (
-        <PitchDeckHome
+      {view === "work" ? (
+        <PortfolioHome
           items={items}
           boards={boards}
-          onSelectCard={handleSelectDeckCard}
-          onEnterAll={() => {
+          canEdit={canEdit}
+          onSelectDeckCard={handleSelectDeckCard}
+          onGoReferences={() => {
             setCategory("all");
             setBoardId("all");
             setActiveTag("");
-            setView("gallery");
+            setView("references");
+            window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         />
-      ) : view === "portfolio" ? (
-        <PortfolioView
-          canEdit={canEdit}
-          onGoHome={() => {
-            setView("home");
-            clearSelection();
+      ) : view === "about" ? (
+        <AboutView
+          onGoWork={() => {
+            setView("work");
+            window.scrollTo({ top: 0, behavior: "smooth" });
           }}
           onGoReferences={() => {
             setCategory("all");
             setBoardId("all");
             setActiveTag("");
-            setView("gallery");
+            setView("references");
+            window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         />
       ) : (
@@ -756,41 +822,6 @@ export function VaultClient({
           </div>
         </div>
       )}
-
-      {/* Slide-out Navigation Drawer */}
-      <NavDrawer
-        open={menuOpen}
-        view={view}
-        activeCategory={category}
-        activeBoardId={boardId}
-        boards={boards}
-        categoryCounts={categoryCounts}
-        boardCounts={boardCounts}
-        canEdit={canEdit}
-        onClose={() => setMenuOpen(false)}
-        onGoHome={() => {
-          setView("home");
-          clearSelection();
-        }}
-        onGoPortfolio={() => {
-          setView("portfolio");
-          clearSelection();
-        }}
-        onSelectCategory={(cat) => {
-          setCategory(cat);
-          setBoardId("all");
-          setActiveTag("");
-          setView("gallery");
-        }}
-        onSelectBoard={(id) => {
-          setCategory("all");
-          setBoardId(id);
-          setActiveTag("");
-          setView("gallery");
-        }}
-        onOpenAdd={openAddModal}
-        onOpenBoards={() => setBoardsOpen(true)}
-      />
 
       {/* Modals */}
       <DetailModal

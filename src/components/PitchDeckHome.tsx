@@ -36,6 +36,7 @@ export interface DeckCardData {
 interface PitchDeckHomeProps {
   items: VaultReference[];
   boards: Board[];
+  compact?: boolean;
   onSelectCard: (card: DeckCardData) => void;
   onEnterAll: () => void;
 }
@@ -45,6 +46,7 @@ const AUTO_INTERVAL_MS = 3500;
 export function PitchDeckHome({
   items,
   boards,
+  compact = false,
   onSelectCard,
   onEnterAll,
 }: PitchDeckHomeProps) {
@@ -225,7 +227,11 @@ export function PitchDeckHome({
   return (
     <div className="w-full bg-[#FAFAFA]">
       {/* 1. Horizontal Auto-Looping 3D Pitch Deck Hero Stage */}
-      <section className="relative flex min-h-[calc(100dvh-65px)] w-full select-none flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#FAFAFA] via-[#F3F2EC]/75 to-[#EAE9E2]/55 px-4 pt-10 pb-8">
+      <section
+        className={`relative flex ${
+          compact ? "py-14" : "min-h-[calc(100dvh-65px)] pt-10 pb-8"
+        } w-full select-none flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#FAFAFA] via-[#F3F2EC]/75 to-[#EAE9E2]/55 px-4`}
+      >
         {/* Subtle architectural 1px grid backdrop per MOTION.md */}
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.42]"

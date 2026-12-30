@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Vault by Satyourday — Visual Reference Archive",
+  title: "Satyourday. — Creative Portfolio & Visual References",
   description:
-    "Private visual reference library for photography, video, motion, and graphic design.",
+    "Creative direction, motion, video, and graphic design portfolio with curated client visual references.",
 };
 
 export const viewport: Viewport = {
