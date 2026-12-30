@@ -36,6 +36,20 @@ const CATEGORIES: PortfolioCategory[] = [
   "graphic-design",
 ];
 
+function getInstagramEmbedUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = url.match(/instagram\.com\/(reel|p|tv)\/([A-Za-z0-9_-]+)/i);
+  if (!match) return null;
+  const kind = match[1].toLowerCase();
+  const shortcode = match[2];
+  return `https://www.instagram.com/${kind}/${shortcode}/embed/captioned/`;
+}
+
+function isHtmlPageMediaUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  return /instagram\.com\/(reel|p|tv)\//i.test(url);
+}
+
 export function PortfolioView({
   canEdit,
   embedded = false,
@@ -393,14 +407,26 @@ export function PortfolioView({
           )
         ) : (
           <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((item) => (
+            {filtered.map((item) => {
+              const igEmbed = isHtmlPageMediaUrl(item.media_url)
+                ? getInstagramEmbedUrl(item.media_url || item.source_url)
+                : null;
+              return (
               <article
                 key={item.id}
                 onClick={() => setSelected(item)}
                 className="group cursor-pointer overflow-hidden rounded-[10px] border border-[#D8D7D0] bg-white transition-all duration-300 hover:border-[#181818]/50"
               >
                 <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#0B0B0D]">
-                  {item.media_type === "video" ? (
+                  {igEmbed ? (
+                    <iframe
+                      src={igEmbed}
+                      title={item.title}
+                      loading="lazy"
+                      allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"
+                      className="pointer-events-none h-full w-full border-0 bg-[#FAFAFA]"
+                    />
+                  ) : item.media_type === "video" ? (
                     <video
                       src={item.media_url}
                       autoPlay
@@ -417,7 +443,7 @@ export function PortfolioView({
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
                   )}
-                  <span className="absolute top-3 left-3 rounded-full bg-[#181818]/85 px-2.5 py-1 font-mono-editorial text-[9px] uppercase tracking-[0.08em] text-[#F5F5F2] backdrop-blur-sm">
+                  <span className="absolute top-3 left-3 z-10 rounded-full bg-[#181818]/85 px-2.5 py-1 font-mono-editorial text-[9px] uppercase tracking-[0.08em] text-[#F5F5F2] backdrop-blur-sm">
                     {PORTFOLIO_CATEGORY_LABELS[item.category]}
                   </span>
                 </div>
@@ -433,7 +459,8 @@ export function PortfolioView({
                   )}
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -693,7 +720,20 @@ export function PortfolioView({
             </button>
 
             <div className="flex flex-1 items-center justify-center bg-[#0B0B0D] p-4">
-              {selected.media_type === "video" ? (
+              {isHtmlPageMediaUrl(selected.media_url) &&
+              getInstagramEmbedUrl(selected.media_url || selected.source_url) ? (
+                <iframe
+                  src={
+                    getInstagramEmbedUrl(
+                      selected.media_url || selected.source_url
+                    ) as string
+                  }
+                  title={selected.title}
+                  allowFullScreen
+                  allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"
+                  className="h-[72vh] w-full max-w-[420px] rounded-[6px] border-0 bg-[#FAFAFA]"
+                />
+              ) : selected.media_type === "video" ? (
                 <video
                   src={selected.media_url}
                   controls

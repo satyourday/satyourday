@@ -14,6 +14,7 @@ import {
   Tag,
   Share2,
   Menu,
+  ArrowLeft,
 } from "lucide-react";
 import {
   AuthState,
@@ -91,6 +92,7 @@ export function VaultClient({
   const [boards, setBoards] = useState<Board[]>(initialBoards);
   const canEdit = auth.canEdit;
   const [view, setView] = useState<"work" | "references" | "about">("work");
+  const [refMode, setRefMode] = useState<"categories" | "boards">("categories");
   const [category, setCategory] = useState<ReferenceCategory | "all">("all");
   const [boardId, setBoardId] = useState<string>("all");
   const [activeTag, setActiveTag] = useState<string>("");
@@ -154,7 +156,13 @@ export function VaultClient({
         const matched = boards.find(
           (b) => b.slug === boardParam || b.id === boardParam
         );
-        if (matched) setBoardId(matched.id);
+        if (matched) {
+          setRefMode("boards");
+          setCategory("all");
+          setBoardId(matched.id);
+        }
+      } else {
+        setRefMode("categories");
       }
     } else if (tabParam === "about") {
       setView("about");
@@ -319,12 +327,15 @@ export function VaultClient({
     setActiveTag("");
     setSearch("");
     if (card.target.kind === "all") {
+      setRefMode("categories");
       setCategory("all");
       setBoardId("all");
     } else if (card.target.kind === "category") {
+      setRefMode("categories");
       setCategory(card.target.category);
       setBoardId("all");
     } else {
+      setRefMode("boards");
       setCategory("all");
       setBoardId(card.target.boardId);
     }
@@ -589,52 +600,89 @@ export function VaultClient({
         {view === "references" && (
         <div className="border-t border-[#D8D7D0]/70 bg-[#FAFAFA]">
           <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-              {CATEGORY_TABS.map((cat) => (
+            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+              {/* Top Mode Switch: Kategori | Boards */}
+              <div className="inline-flex shrink-0 items-center rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/80 p-0.5">
                 <button
-                  key={cat}
                   type="button"
                   onClick={() => {
-                    setCategory(cat);
+                    setRefMode("categories");
+                    setBoardId("all");
                     setActiveTag("");
                   }}
-                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 ${
-                    category === cat
+                  className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-all duration-150 ${
+                    refMode === "categories"
                       ? "bg-[#181818] text-[#F5F5F2]"
-                      : "text-[#6B6B68] hover:bg-[#F3F2EC] hover:text-[#181818]"
+                      : "text-[#6B6B68] hover:text-[#181818]"
                   }`}
                 >
-                  {CATEGORY_LABELS[cat]}
+                  Kategori
                 </button>
-              ))}
-
-              <span className="mx-1.5 h-4 w-px shrink-0 bg-[#D8D7D0]" />
-
-              <button
-                type="button"
-                onClick={() => setBoardId("all")}
-                className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
-                  boardId === "all"
-                    ? "border-[#181818] bg-[#F3F2EC] text-[#181818]"
-                    : "border-transparent text-[#6B6B68] hover:bg-[#F3F2EC] hover:text-[#181818]"
-                }`}
-              >
-                All Boards
-              </button>
-              {boards.map((b) => (
                 <button
-                  key={b.id}
                   type="button"
-                  onClick={() => setBoardId(boardId === b.id ? "all" : b.id)}
-                  className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
-                    boardId === b.id
-                      ? "border-[#181818] bg-[#F3F2EC] text-[#181818]"
-                      : "border-transparent text-[#6B6B68] hover:bg-[#F3F2EC] hover:text-[#181818]"
+                  onClick={() => {
+                    setRefMode("boards");
+                    setCategory("all");
+                    setBoardId("all");
+                    setActiveTag("");
+                    clearSelection();
+                  }}
+                  className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-all duration-150 ${
+                    refMode === "boards"
+                      ? "bg-[#181818] text-[#F5F5F2]"
+                      : "text-[#6B6B68] hover:text-[#181818]"
                   }`}
                 >
-                  {b.name}
+                  Boards
                 </button>
-              ))}
+              </div>
+
+              {refMode === "categories" ? (
+                <>
+                  <span className="h-4 w-px shrink-0 bg-[#D8D7D0]" />
+                  {CATEGORY_TABS.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setCategory(cat);
+                        setBoardId("all");
+                        setActiveTag("");
+                      }}
+                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 ${
+                        category === cat
+                          ? "bg-[#181818] text-[#F5F5F2]"
+                          : "text-[#6B6B68] hover:bg-[#F3F2EC] hover:text-[#181818]"
+                      }`}
+                    >
+                      {CATEGORY_LABELS[cat]}
+                    </button>
+                  ))}
+                </>
+              ) : boardId !== "all" ? (
+                <>
+                  <span className="h-4 w-px shrink-0 bg-[#D8D7D0]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBoardId("all");
+                      setActiveTag("");
+                      clearSelection();
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#D8D7D0] bg-white px-3 py-1 text-xs font-semibold text-[#181818] transition-colors hover:border-[#181818] hover:bg-[#F3F2EC]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Semua Boards</span>
+                  </button>
+                  <span className="shrink-0 px-1 text-xs font-bold text-[#181818]">
+                    {boardMap[boardId] || "Board"}
+                  </span>
+                </>
+              ) : (
+                <span className="shrink-0 pl-1 font-mono-editorial text-[10px] uppercase tracking-[0.08em] text-[#6B6B68]">
+                  {boards.length} {boards.length === 1 ? "board" : "boards"}
+                </span>
+              )}
             </div>
 
             {/* Right: Share Link + Search + Select + Item count + Masonry Density Slider */}
@@ -765,6 +813,132 @@ export function VaultClient({
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         />
+      ) : refMode === "boards" && boardId === "all" ? (
+        <main className="mx-auto max-w-[1920px] px-4 py-8 sm:px-6 lg:px-8">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="font-mono-editorial text-[10px] uppercase tracking-[0.14em] text-[#6B6B68]">
+                Moodboards · All Categories
+              </p>
+              <h1 className="mt-1.5 text-[clamp(1.75rem,3.4vw,2.5rem)] font-black leading-none tracking-[-0.04em] text-[#181818]">
+                Boards{" "}
+                <span className="font-serif-editorial font-normal italic text-[#6B6B68]">
+                  terkurasi.
+                </span>
+              </h1>
+            </div>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setBoardsOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D8D7D0] bg-white px-4 py-2 text-xs font-semibold text-[#181818] transition-colors hover:border-[#181818] hover:bg-[#F3F2EC]"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                <span>Kelola Boards</span>
+              </button>
+            )}
+          </div>
+
+          {boards.length === 0 ? (
+            <div className="flex min-h-[40vh] flex-col items-center justify-center rounded-[10px] border border-dashed border-[#D8D7D0] bg-[#F3F2EC]/40 px-6 py-16 text-center">
+              <p className="font-serif-editorial text-2xl italic text-[#181818]">
+                Belum ada board yang dibuat.
+              </p>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setBoardsOpen(true)}
+                  className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-5 py-2.5 text-xs font-semibold text-[#F5F5F2] hover:bg-[#0B0B0D]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Buat Board Pertama</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {boards.map((board) => {
+                const boardItems = items.filter((i) => i.board_id === board.id);
+                const previews = boardItems.slice(0, 4);
+                return (
+                  <button
+                    key={board.id}
+                    type="button"
+                    onClick={() => {
+                      setCategory("all");
+                      setActiveTag("");
+                      setSearch("");
+                      setBoardId(board.id);
+                      clearSelection();
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="group flex flex-col overflow-hidden rounded-[12px] border border-[#D8D7D0] bg-white text-left transition-all duration-200 hover:border-[#181818]"
+                  >
+                    <div className="grid aspect-[4/3] w-full grid-cols-2 grid-rows-2 gap-1 bg-[#F3F2EC] p-1">
+                      {previews.length === 0 ? (
+                        <div className="col-span-2 row-span-2 flex items-center justify-center font-mono-editorial text-[10px] uppercase tracking-[0.1em] text-[#6B6B68]">
+                          Empty Board
+                        </div>
+                      ) : (
+                        [0, 1, 2, 3].map((slot) => {
+                          const ref = previews[slot];
+                          if (!ref) {
+                            return (
+                              <div
+                                key={`${board.id}-empty-${slot}`}
+                                className="h-full w-full rounded-[8px] bg-[#E8E7E0]/70"
+                              />
+                            );
+                          }
+                          const isVid =
+                            ref.media_type === "video" && !ref.thumbnail_url;
+                          const src = ref.thumbnail_url || ref.media_url;
+                          return (
+                            <div
+                              key={ref.id}
+                              className="relative h-full w-full overflow-hidden rounded-[8px] bg-[#0B0B0D]"
+                            >
+                              {isVid ? (
+                                <video
+                                  src={`${src}#t=0.1`}
+                                  muted
+                                  playsInline
+                                  preload="metadata"
+                                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                />
+                              ) : (
+                                <img
+                                  src={src}
+                                  alt=""
+                                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                />
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                    <div className="flex items-start justify-between gap-3 p-4">
+                      <div className="min-w-0">
+                        <h2 className="truncate text-base font-bold tracking-[-0.02em] text-[#181818]">
+                          {board.name}
+                        </h2>
+                        {board.description && (
+                          <p className="mt-1 line-clamp-1 text-xs text-[#6B6B68]">
+                            {board.description}
+                          </p>
+                        )}
+                      </div>
+                      <span className="shrink-0 rounded-full border border-[#D8D7D0] bg-[#F3F2EC] px-2.5 py-0.5 font-mono-editorial text-[10px] font-bold text-[#181818]">
+                        {boardItems.length}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </main>
       ) : (
         <>
       {/* Subtle Tag Strip */}
