@@ -342,13 +342,13 @@ export function PortfolioView({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
             {FILTER_TABS.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setCategoryFilter(cat)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   categoryFilter === cat
                     ? "bg-[#181818] text-[#F5F5F2]"
                     : "text-[#6B6B68] hover:bg-[#F3F2EC] hover:text-[#181818]"
@@ -364,7 +364,7 @@ export function PortfolioView({
                   resetAdd();
                   setAddOpen(true);
                 }}
-                className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-4 py-1.5 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D]"
+                className="ml-2 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#181818] px-4 py-1.5 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Add Karya</span>

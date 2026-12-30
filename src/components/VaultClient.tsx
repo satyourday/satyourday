@@ -453,10 +453,10 @@ export function VaultClient({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#181818]">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#FAFAFA] text-[#181818]">
       {/* Sticky Horizontal Studio Header — Satyourday. */}
       <header className="sticky top-0 z-30 border-b border-[#D8D7D0] bg-[#FAFAFA]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1920px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-14 max-w-[1920px] items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
           {/* Left: Satyourday. Wordmark */}
           <button
             type="button"
@@ -471,13 +471,13 @@ export function VaultClient({
             }}
             className="flex shrink-0 items-baseline text-left"
           >
-            <span className="text-[22px] font-black tracking-[-0.045em] text-[#181818]">
+            <span className="text-[20px] font-black tracking-[-0.045em] text-[#181818] sm:text-[22px]">
               Satyourday<span className="text-[#6B6B68]">.</span>
             </span>
           </button>
 
-          {/* Center: Clean Horizontal Nav Tabs */}
-          <nav className="flex items-center gap-1 rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/70 p-1">
+          {/* Center: Clean Horizontal Nav Tabs (Desktop/Tablet) */}
+          <nav className="hidden items-center gap-1 rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/70 p-1 md:flex">
             {(
               [
                 { id: "work", label: "Work" },
@@ -493,7 +493,7 @@ export function VaultClient({
                   clearSelection();
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 sm:px-4 ${
+                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-200 ${
                   view === tab.id
                     ? "bg-[#181818] text-[#F5F5F2]"
                     : "text-[#6B6B68] hover:text-[#181818]"
@@ -520,10 +520,10 @@ export function VaultClient({
                 <button
                   type="button"
                   onClick={openAddModal}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-4 py-2 text-xs font-semibold text-[#F5F5F2] transition-all hover:bg-[#0B0B0D]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-3.5 py-1.5 text-xs font-semibold text-[#F5F5F2] transition-all hover:bg-[#0B0B0D] sm:px-4 sm:py-2"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Add</span>
+                  <span>Add</span>
                 </button>
               </>
             )}
@@ -545,7 +545,7 @@ export function VaultClient({
                 type="button"
                 onClick={handleSignOut}
                 title={`Sign out (${auth.email || ""})`}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D8D7D0] bg-white text-[#6B6B68] transition-colors hover:border-[#181818] hover:text-[#181818]"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D8D7D0] bg-white text-[#6B6B68] transition-colors hover:border-[#181818] hover:text-[#181818] sm:h-9 sm:w-9"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
@@ -554,12 +554,42 @@ export function VaultClient({
             {auth.mode === "supabase" && !canEdit && (
               <a
                 href="/login"
-                className="inline-flex items-center rounded-full border border-[#D8D7D0] bg-white px-3.5 py-2 text-xs font-semibold text-[#181818] transition-colors hover:border-[#181818]"
+                className="inline-flex items-center rounded-full border border-[#D8D7D0] bg-white px-3 py-1.5 text-xs font-semibold text-[#181818] transition-colors hover:border-[#181818] sm:px-3.5 sm:py-2"
               >
                 Sign in
               </a>
             )}
           </div>
+        </div>
+
+        {/* Mobile Nav Row (clean, balanced, zero horizontal overflow) */}
+        <div className="flex justify-center border-t border-[#D8D7D0]/60 px-4 py-2 md:hidden">
+          <nav className="inline-flex w-full max-w-sm items-center justify-between gap-1 rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/70 p-1">
+            {(
+              [
+                { id: "work", label: "Work" },
+                { id: "references", label: "References" },
+                { id: "about", label: "About" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setView(tab.id);
+                  clearSelection();
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-200 ${
+                  view === tab.id
+                    ? "bg-[#181818] text-[#F5F5F2]"
+                    : "text-[#6B6B68] hover:text-[#181818]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
         </div>
 
         {/* Filter Bar (References / Vault View only) */}
@@ -689,18 +719,26 @@ export function VaultClient({
             </div>
           </div>
 
-          {/* Mobile Search */}
-          <div className="px-4 pb-3 md:hidden">
-            <div className="relative">
+          {/* Mobile Search + Share Link */}
+          <div className="flex items-center gap-2 px-4 pb-3 md:hidden">
+            <div className="relative flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B68]" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search titles, tags, notes..."
+                placeholder="Cari referensi..."
                 className="w-full rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/60 py-2 pr-4 pl-9 text-sm outline-none focus:border-[#181818] focus:bg-white"
               />
             </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink()}
+              aria-label="Share moodboard link"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D8D7D0] bg-white text-[#181818]"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
         )}
