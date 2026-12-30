@@ -329,19 +329,6 @@ export function PortfolioView({
             )}
           </div>
 
-          {embedded && canEdit && (
-            <button
-              type="button"
-              onClick={() => {
-                resetAdd();
-                setAddOpen(true);
-              }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#181818] px-4 py-2 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Karya</span>
-            </button>
-          )}
         </div>
 
         {/* Gallery Grid */}
@@ -350,26 +337,32 @@ export function PortfolioView({
             Memuat portofolio...
           </div>
         ) : filtered.length === 0 ? (
-          <div className="mt-10 flex min-h-[240px] flex-col items-center justify-center rounded-[10px] border border-dashed border-[#D8D7D0] bg-[#F3F2EC]/45 px-6 py-12 text-center">
-            <p className="font-serif-editorial text-2xl italic text-[#181818]">
-              {canEdit
-                ? "Belum ada karya yang ditambahkan."
-                : "Karya pilihan sedang ditambahkan."}
+          embedded ? (
+            <p className="mt-8 font-mono-editorial text-[11px] uppercase tracking-[0.1em] text-[#6B6B68]">
+              Belum ada karya yang ditampilkan.
             </p>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => {
-                  resetAdd();
-                  setAddOpen(true);
-                }}
-                className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-5 py-2.5 text-xs font-semibold text-[#F5F5F2] hover:bg-[#0B0B0D]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add Karya Pertama</span>
-              </button>
-            )}
-          </div>
+          ) : (
+            <div className="mt-10 flex min-h-[240px] flex-col items-center justify-center rounded-[10px] border border-dashed border-[#D8D7D0] bg-[#F3F2EC]/45 px-6 py-12 text-center">
+              <p className="font-serif-editorial text-2xl italic text-[#181818]">
+                {canEdit
+                  ? "Belum ada karya yang ditambahkan."
+                  : "Karya pilihan sedang ditambahkan."}
+              </p>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetAdd();
+                    setAddOpen(true);
+                  }}
+                  className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#181818] px-5 py-2.5 text-xs font-semibold text-[#F5F5F2] hover:bg-[#0B0B0D]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Karya Pertama</span>
+                </button>
+              )}
+            </div>
+          )
         ) : (
           <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((item) => (

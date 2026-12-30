@@ -105,9 +105,18 @@ export function PortfolioHome({
         />
       </div>
 
-      {/* 3. Teaser: Explore Visual References (Horizontal 3D Auto-Loop Carousel) */}
-      <section className="border-t border-[#D8D7D0] bg-[#FAFAFA]">
-        <div className="mx-auto max-w-6xl px-6 pt-16 sm:px-10">
+      {/* 3. Teaser: Explore Visual References (Single Continuous Drafting Grid!) */}
+      <section className="relative overflow-hidden border-t border-[#D8D7D0] bg-gradient-to-b from-[#FAFAFA] via-[#F3F2EC]/75 to-[#EAE9E2]/55">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.42]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, #D8D7D0 1px, transparent 1px), linear-gradient(to bottom, #D8D7D0 1px, transparent 1px)",
+            backgroundSize: "72px 72px",
+          }}
+        />
+
+        <div className="relative z-10 mx-auto max-w-6xl px-6 pt-16 sm:px-10">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-mono-editorial text-[10px] uppercase tracking-[0.14em] text-[#6B6B68]">
@@ -131,13 +140,15 @@ export function PortfolioHome({
           </div>
         </div>
 
-        <PitchDeckHome
-          items={items}
-          boards={boards}
-          compact
-          onSelectCard={onSelectDeckCard}
-          onEnterAll={onGoReferences}
-        />
+        <div className="relative z-10">
+          <PitchDeckHome
+            items={items}
+            boards={boards}
+            compact
+            onSelectCard={onSelectDeckCard}
+            onEnterAll={onGoReferences}
+          />
+        </div>
       </section>
     </div>
   );

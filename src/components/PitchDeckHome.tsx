@@ -223,22 +223,26 @@ export function PitchDeckHome({
   const activeCard = cards[activeIndex];
 
   return (
-    <div className="w-full bg-[#FAFAFA]">
+    <div className={`w-full ${compact ? "bg-transparent" : "bg-[#FAFAFA]"}`}>
       {/* 1. Horizontal Auto-Looping 3D Pitch Deck Hero Stage */}
       <section
         className={`relative flex ${
-          compact ? "py-14" : "min-h-[calc(100dvh-65px)] pt-10 pb-8"
-        } w-full select-none flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#FAFAFA] via-[#F3F2EC]/75 to-[#EAE9E2]/55 px-4`}
+          compact
+            ? "py-14 bg-transparent"
+            : "min-h-[calc(100dvh-65px)] pt-10 pb-8 bg-gradient-to-b from-[#FAFAFA] via-[#F3F2EC]/75 to-[#EAE9E2]/55"
+        } w-full select-none flex-col items-center justify-center overflow-hidden px-4`}
       >
-        {/* Subtle architectural 1px grid backdrop per MOTION.md */}
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.42]"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, #D8D7D0 1px, transparent 1px), linear-gradient(to bottom, #D8D7D0 1px, transparent 1px)",
-            backgroundSize: "72px 72px",
-          }}
-        />
+        {/* Subtle architectural 1px grid backdrop (standalone mode only; parent renders full grid when compact) */}
+        {!compact && (
+          <div
+            className="pointer-events-none absolute inset-0 opacity-[0.42]"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, #D8D7D0 1px, transparent 1px), linear-gradient(to bottom, #D8D7D0 1px, transparent 1px)",
+              backgroundSize: "72px 72px",
+            }}
+          />
+        )}
 
         {/* Giant ghost watermark behind carousel per MOTION.md */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
