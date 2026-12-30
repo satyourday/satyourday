@@ -12,8 +12,8 @@ import {
   CheckSquare,
   Trash2,
   Tag,
-  Instagram,
   Share2,
+  Menu,
 } from "lucide-react";
 import {
   AuthState,
@@ -96,6 +96,7 @@ export function VaultClient({
   const [activeTag, setActiveTag] = useState<string>("");
   const [search, setSearch] = useState<string>("");
   const [columns, setColumns] = useState<number>(4);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const [selectedItem, setSelectedItem] = useState<VaultReference | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -456,53 +457,87 @@ export function VaultClient({
     <div className="min-h-screen w-full overflow-x-clip bg-[#FAFAFA] text-[#181818]">
       {/* Sticky Horizontal Studio Header — Satyourday. */}
       <header className="sticky top-0 z-30 border-b border-[#D8D7D0] bg-[#FAFAFA]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1920px] items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
-          {/* Left: Satyourday. Wordmark */}
-          <button
-            type="button"
-            onClick={() => {
-              setView("work");
-              setCategory("all");
-              setBoardId("all");
-              setActiveTag("");
-              setSearch("");
-              clearSelection();
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className="flex shrink-0 items-baseline text-left"
-          >
-            <span className="text-[20px] font-black tracking-[-0.045em] text-[#181818] sm:text-[22px]">
-              Satyourday<span className="text-[#6B6B68]">.</span>
-            </span>
-          </button>
-
-          {/* Center: Clean Horizontal Nav Tabs (Desktop/Tablet) */}
-          <nav className="hidden items-center gap-1 rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/70 p-1 md:flex">
-            {(
-              [
-                { id: "work", label: "Work" },
-                { id: "references", label: "References" },
-                { id: "about", label: "About" },
-              ] as const
-            ).map((tab) => (
+        <div className="relative mx-auto flex h-14 max-w-[1920px] items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
+          {/* Left: Burger Menu + Satyourday. Wordmark */}
+          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+            <div className="relative">
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => {
-                  setView(tab.id);
-                  clearSelection();
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-200 ${
-                  view === tab.id
-                    ? "bg-[#181818] text-[#F5F5F2]"
-                    : "text-[#6B6B68] hover:text-[#181818]"
+                aria-label="Toggle navigation menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
+                  menuOpen
+                    ? "border-[#181818] bg-[#181818] text-[#F5F5F2]"
+                    : "border-[#D8D7D0] bg-white text-[#181818] hover:border-[#181818] hover:bg-[#F3F2EC]"
                 }`}
               >
-                {tab.label}
+                {menuOpen ? (
+                  <X className="h-4 w-4" />
+                ) : (
+                  <Menu className="h-4 w-4" />
+                )}
               </button>
-            ))}
-          </nav>
+
+              {menuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setMenuOpen(false)}
+                  />
+                  <nav className="absolute top-[calc(100%+10px)] left-0 z-50 flex w-52 flex-col gap-1 rounded-[12px] border border-[#D8D7D0] bg-[#FAFAFA] p-2 shadow-[0_20px_50px_-16px_rgba(11,11,13,0.22)]">
+                    {(
+                      [
+                        { id: "work", label: "Work" },
+                        { id: "references", label: "References" },
+                        { id: "about", label: "About" },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setView(tab.id);
+                          setMenuOpen(false);
+                          clearSelection();
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        className={`flex w-full items-center justify-between rounded-[8px] px-3.5 py-2.5 text-left text-xs font-semibold transition-all duration-150 ${
+                          view === tab.id
+                            ? "bg-[#181818] text-[#F5F5F2]"
+                            : "text-[#181818] hover:bg-[#F3F2EC]"
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                        {view === tab.id && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#F5F5F2]" />
+                        )}
+                      </button>
+                    ))}
+                  </nav>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setView("work");
+                setMenuOpen(false);
+                setCategory("all");
+                setBoardId("all");
+                setActiveTag("");
+                setSearch("");
+                clearSelection();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className="flex shrink-0 items-baseline text-left"
+            >
+              <span className="text-[20px] font-black tracking-[-0.045em] text-[#181818] sm:text-[22px]">
+                Satyourday<span className="text-[#6B6B68]">.</span>
+              </span>
+            </button>
+          </div>
 
           {/* Right Controls */}
           <div className="flex shrink-0 items-center gap-2">
@@ -528,18 +563,6 @@ export function VaultClient({
               </>
             )}
 
-            {(view !== "references" || !canEdit) && (
-              <a
-                href="https://www.instagram.com/satyourday.io/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hidden items-center gap-1.5 rounded-full bg-[#181818] px-4 py-2 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D] md:inline-flex"
-              >
-                <Instagram className="h-3.5 w-3.5" />
-                <span>DM Instagram</span>
-              </a>
-            )}
-
             {auth.mode === "supabase" && canEdit && (
               <button
                 type="button"
@@ -560,36 +583,6 @@ export function VaultClient({
               </a>
             )}
           </div>
-        </div>
-
-        {/* Mobile Nav Row (clean, balanced, zero horizontal overflow) */}
-        <div className="flex justify-center border-t border-[#D8D7D0]/60 px-4 py-2 md:hidden">
-          <nav className="inline-flex w-full max-w-sm items-center justify-between gap-1 rounded-full border border-[#D8D7D0] bg-[#F3F2EC]/70 p-1">
-            {(
-              [
-                { id: "work", label: "Work" },
-                { id: "references", label: "References" },
-                { id: "about", label: "About" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setView(tab.id);
-                  clearSelection();
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-                className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-200 ${
-                  view === tab.id
-                    ? "bg-[#181818] text-[#F5F5F2]"
-                    : "text-[#6B6B68] hover:text-[#181818]"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
         </div>
 
         {/* Filter Bar (References / Vault View only) */}

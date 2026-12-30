@@ -44,6 +44,7 @@ interface PitchDeckHomeProps {
 }
 
 const AUTO_INTERVAL_MS = 3500;
+const MEDIA_ROTATE_MS = 1800;
 
 export function PitchDeckHome({
   items,
@@ -57,7 +58,7 @@ export function PitchDeckHome({
       const result: DeckPreviewMedia[] = [];
       const seen = new Set<string>();
       for (const item of list) {
-        if (result.length >= 4) break;
+        if (result.length >= 12) break;
         const url =
           item.media_type === "image" || item.media_type === "gif"
             ? item.media_url
@@ -167,6 +168,7 @@ export function PitchDeckHome({
   const total = cards.length;
   const [activeIndex, setActiveIndex] = useState(0);
   const [hoverPaused, setHoverPaused] = useState(false);
+  const [mediaTick, setMediaTick] = useState(0);
   const aboutSectionRef = useRef<HTMLDivElement | null>(null);
 
   const goNext = useCallback(() => {
@@ -183,6 +185,14 @@ export function PitchDeckHome({
     const timer = setInterval(goNext, AUTO_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [hoverPaused, total, goNext]);
+
+  // Continuously rotate preview photos inside each card
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setMediaTick((prev) => prev + 1);
+    }, MEDIA_ROTATE_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   // Keyboard ← / → / Enter navigation
   useEffect(() => {
@@ -279,23 +289,23 @@ export function PitchDeckHome({
             const opacity = isCenter ? 1 : Math.max(0.28, 1 - absOffset * 0.42);
             const zIndex = Math.round(60 - absOffset * 15);
 
-            const isDark = card.variant !== "light";
-            const textClass = isDark ? "text-[#F5F5F2]" : "text-[#181818]";
-            const mutedClass = isDark ? "text-[#F5F5F2]/75" : "text-[#181818]/70";
-            const dividerClass = isDark ? "border-white/25" : "border-[#181818]/18";
-            const glassVeilClass = isDark
-              ? "bg-[#0B0B0D]/55 backdrop-blur-[12px]"
-              : "bg-[#FAFAFA]/62 backdrop-blur-[12px]";
-            const rimClass = isDark
-              ? "border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
-              : "border-white/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]";
+            const surfaceClass =
+              card.variant === "dark"
+                ? "bg-[#0B0B0D] text-[#F5F5F2] border-white/15"
+                : card.variant === "charcoal"
+                ? "bg-[#1A1A1C] text-[#F5F5F2] border-white/15"
+                : "bg-[#FAFAFA] text-[#181818] border-[#D8D7D0]";
 
-            const gridColsClass =
-              card.previews.length <= 1
-                ? "grid-cols-1 grid-rows-1"
-                : card.previews.length === 2
-                ? "grid-cols-2 grid-rows-1"
-                : "grid-cols-2 grid-rows-2";
+            const mutedClass =
+              card.variant === "light" ? "text-[#6B6B68]" : "text-[#F5F5F2]/60";
+
+            const dividerClass =
+              card.variant === "light"
+                ? "border-[#D8D7D0]"
+                : "border-white/15";
+
+            const activeMediaIdx =
+              card.previews.length > 0 ? mediaTick % card.previews.length : 0;
 
             return (
               <button
@@ -315,63 +325,13 @@ export function PitchDeckHome({
                   transition:
                     "transform 620ms cubic-bezier(0.16, 1, 0.3, 1), opacity 520ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 520ms cubic-bezier(0.16, 1, 0.3, 1)",
                   boxShadow: isCenter
-                    ? "0 34px 70px -18px rgba(11,11,13,0.34)"
-                    : "0 18px 40px -16px rgba(11,11,13,0.20)",
+                    ? "0 34px 70px -18px rgba(11,11,13,0.32)"
+                    : "0 18px 40px -16px rgba(11,11,13,0.18)",
                 }}
-                className={`absolute top-1/2 left-1/2 flex h-[238px] w-[min(86vw,420px)] cursor-pointer flex-col justify-between overflow-hidden rounded-[16px] border p-5 text-left sm:h-[264px] sm:w-[460px] sm:p-6 ${textClass} ${rimClass} ${
-                  isDark ? "bg-[#0B0B0D]" : "bg-[#FAFAFA]"
-                }`}
+                className={`absolute top-1/2 left-1/2 flex h-[238px] w-[min(86vw,420px)] cursor-pointer flex-col justify-between overflow-hidden rounded-[12px] border p-5 text-left sm:h-[264px] sm:w-[460px] sm:p-6 ${surfaceClass}`}
               >
-                {/* Full-bleed background collage of up to 4 real references */}
-                {card.previews.length > 0 && (
-                  <div
-                    className={`pointer-events-none absolute inset-0 grid gap-1 p-1 ${gridColsClass}`}
-                  >
-                    {card.previews.map((media, mIdx) => (
-                      <div
-                        key={`${card.id}-m-${mIdx}`}
-                        className={`relative h-full w-full overflow-hidden rounded-[10px] ${
-                          card.previews.length === 3 && mIdx === 0
-                            ? "row-span-2"
-                            : ""
-                        }`}
-                      >
-                        {media.type === "video" ? (
-                          <video
-                            src={`${media.url}#t=0.1`}
-                            muted
-                            playsInline
-                            preload="metadata"
-                            className="h-full w-full scale-105 object-cover"
-                          />
-                        ) : (
-                          <img
-                            src={media.url}
-                            alt=""
-                            className="h-full w-full scale-105 object-cover"
-                          />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Liquid Glass Frosted Overlay — blurs references behind text for crisp readability */}
-                <div
-                  className={`pointer-events-none absolute inset-0 ${glassVeilClass}`}
-                />
-                {/* Subtle specular sheen across top-left glass edge */}
-                <div
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background: isDark
-                      ? "linear-gradient(135deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 42%, rgba(0,0,0,0.18) 100%)"
-                      : "linear-gradient(135deg, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.18) 45%, rgba(24,24,24,0.05) 100%)",
-                  }}
-                />
-
-                {/* Foreground Crisp Text Layer */}
-                <div className="relative z-10 flex items-start justify-between gap-4">
+                {/* Top Row */}
+                <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-2.5">
                     <span className="font-mono-editorial text-[11px] font-bold tracking-[0.06em]">
                       {card.indexLabel}
@@ -388,23 +348,65 @@ export function PitchDeckHome({
                     >
                       {card.count} {card.count === 1 ? "item" : "items"}
                     </span>
-                    <ArrowUpRight className="h-4 w-4 shrink-0 opacity-85" />
+                    <ArrowUpRight className="h-4 w-4 shrink-0 opacity-80" />
                   </div>
                 </div>
 
-                <div className="relative z-10 my-auto py-3">
-                  <h2 className="truncate text-[clamp(1.85rem,3.6vw,2.65rem)] font-black leading-[0.98] tracking-[-0.04em] drop-shadow-sm">
-                    {card.title}
-                  </h2>
-                  <p
-                    className={`mt-2 truncate font-serif-editorial text-lg italic leading-none ${mutedClass}`}
-                  >
-                    {card.subtitle}
-                  </p>
+                {/* Middle Content: Clean Editorial Text + Sharp Rotating Preview Photo */}
+                <div className="flex items-end justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-[clamp(1.7rem,3.4vw,2.55rem)] font-black leading-[0.98] tracking-[-0.04em]">
+                      {card.title}
+                    </h2>
+                    <p
+                      className={`mt-2 truncate font-serif-editorial text-lg italic leading-none ${mutedClass}`}
+                    >
+                      {card.subtitle}
+                    </p>
+                  </div>
+
+                  {card.previews.length > 0 && (
+                    <div
+                      className={`relative h-[96px] w-[80px] shrink-0 overflow-hidden rounded-[6px] border sm:h-[112px] sm:w-[92px] ${dividerClass} bg-[#0B0B0D]/10`}
+                    >
+                      {card.previews.map((media, mIdx) => {
+                        const isVisible = mIdx === activeMediaIdx;
+                        return (
+                          <div
+                            key={`${card.id}-rot-${mIdx}`}
+                            className={`absolute inset-0 transition-opacity duration-500 ${
+                              isVisible
+                                ? "opacity-100"
+                                : "pointer-events-none opacity-0"
+                            }`}
+                          >
+                            {media.type === "video" ? (
+                              <video
+                                src={`${media.url}#t=0.1`}
+                                muted
+                                loop
+                                autoPlay={isCenter && isVisible}
+                                playsInline
+                                preload="metadata"
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <img
+                                src={media.url}
+                                alt=""
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
+                {/* Bottom Rule */}
                 <div
-                  className={`relative z-10 flex items-center justify-between border-t pt-3 ${dividerClass}`}
+                  className={`flex items-center justify-between border-t pt-3 ${dividerClass}`}
                 >
                   <span
                     className={`font-mono-editorial text-[9px] uppercase tracking-[0.1em] ${mutedClass}`}
