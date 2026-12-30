@@ -30,13 +30,6 @@ interface PortfolioViewProps {
   onGoHome: () => void;
 }
 
-const FILTER_TABS: Array<PortfolioCategory | "all"> = [
-  "all",
-  "visual-direction",
-  "motion-video",
-  "graphic-design",
-];
-
 const CATEGORIES: PortfolioCategory[] = [
   "visual-direction",
   "motion-video",
@@ -51,9 +44,6 @@ export function PortfolioView({
 }: PortfolioViewProps) {
   const [items, setItems] = useState<PortfolioItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [categoryFilter, setCategoryFilter] = useState<PortfolioCategory | "all">(
-    "all"
-  );
   const [selected, setSelected] = useState<PortfolioItem | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
@@ -98,10 +88,7 @@ export function PortfolioView({
     setEditNotes(selected.notes || "");
   }, [selected]);
 
-  const filtered = useMemo(() => {
-    if (categoryFilter === "all") return items;
-    return items.filter((i) => i.category === categoryFilter);
-  }, [items, categoryFilter]);
+  const filtered = useMemo(() => items, [items]);
 
   const resetAdd = () => {
     setUrlInput("");
@@ -342,35 +329,19 @@ export function PortfolioView({
             )}
           </div>
 
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
-            {FILTER_TABS.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategoryFilter(cat)}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  categoryFilter === cat
-                    ? "bg-[#181818] text-[#F5F5F2]"
-                    : "text-[#6B6B68] hover:bg-[#F3F2EC] hover:text-[#181818]"
-                }`}
-              >
-                {PORTFOLIO_CATEGORY_LABELS[cat]}
-              </button>
-            ))}
-            {embedded && canEdit && (
-              <button
-                type="button"
-                onClick={() => {
-                  resetAdd();
-                  setAddOpen(true);
-                }}
-                className="ml-2 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#181818] px-4 py-1.5 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add Karya</span>
-              </button>
-            )}
-          </div>
+          {embedded && canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                resetAdd();
+                setAddOpen(true);
+              }}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#181818] px-4 py-2 text-xs font-semibold text-[#F5F5F2] transition-colors hover:bg-[#0B0B0D]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Karya</span>
+            </button>
+          )}
         </div>
 
         {/* Gallery Grid */}
@@ -379,9 +350,11 @@ export function PortfolioView({
             Memuat portofolio...
           </div>
         ) : filtered.length === 0 ? (
-          <div className="mt-14 flex min-h-[260px] flex-col items-center justify-center rounded-[10px] border border-dashed border-[#D8D7D0] bg-[#F3F2EC]/45 px-6 py-12 text-center">
+          <div className="mt-10 flex min-h-[240px] flex-col items-center justify-center rounded-[10px] border border-dashed border-[#D8D7D0] bg-[#F3F2EC]/45 px-6 py-12 text-center">
             <p className="font-serif-editorial text-2xl italic text-[#181818]">
-              Belum ada karya di kategori ini.
+              {canEdit
+                ? "Belum ada karya yang ditambahkan."
+                : "Karya pilihan sedang ditambahkan."}
             </p>
             {canEdit && (
               <button

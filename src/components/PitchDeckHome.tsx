@@ -6,8 +6,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Instagram,
-  Pause,
-  Play,
 } from "lucide-react";
 import {
   Board,
@@ -15,6 +13,11 @@ import {
   ReferenceCategory,
   VaultReference,
 } from "@/lib/types";
+
+interface DeckPreviewMedia {
+  url: string;
+  type: "image" | "video" | "gif";
+}
 
 export interface DeckCardData {
   id: string;
@@ -25,8 +28,7 @@ export interface DeckCardData {
   description: string;
   count: number;
   variant: "dark" | "light" | "charcoal";
-  previewUrl: string | null;
-  previewType: "image" | "video" | "gif" | null;
+  previews: DeckPreviewMedia[];
   target:
     | { kind: "all" }
     | { kind: "category"; category: ReferenceCategory }
@@ -51,23 +53,26 @@ export function PitchDeckHome({
   onEnterAll,
 }: PitchDeckHomeProps) {
   const cards = useMemo<DeckCardData[]>(() => {
-    const pickPreview = (list: VaultReference[]) => {
-      const withThumb = list.find(
-        (x) =>
-          (x.media_type === "image" || x.media_type === "gif") && x.media_url
-      );
-      if (withThumb) {
-        return { url: withThumb.media_url, type: withThumb.media_type };
+    const pickPreviews = (list: VaultReference[]): DeckPreviewMedia[] => {
+      const result: DeckPreviewMedia[] = [];
+      const seen = new Set<string>();
+      for (const item of list) {
+        if (result.length >= 4) break;
+        const url =
+          item.media_type === "image" || item.media_type === "gif"
+            ? item.media_url
+            : item.thumbnail_url || item.media_url;
+        const type: DeckPreviewMedia["type"] =
+          item.media_type === "video" && !item.thumbnail_url
+            ? "video"
+            : item.media_type === "gif"
+            ? "gif"
+            : "image";
+        if (!url || seen.has(url)) continue;
+        seen.add(url);
+        result.push({ url, type });
       }
-      const withVideoPoster = list.find((x) => x.thumbnail_url);
-      if (withVideoPoster) {
-        return { url: withVideoPoster.thumbnail_url, type: "image" as const };
-      }
-      const firstVideo = list.find((x) => x.media_type === "video");
-      if (firstVideo) {
-        return { url: firstVideo.media_url, type: "video" as const };
-      }
-      return { url: null, type: null };
+      return result;
     };
 
     const categories: Array<{
@@ -103,7 +108,6 @@ export function PitchDeckHome({
 
     const list: Omit<DeckCardData, "indexLabel" | "variant">[] = [];
 
-    const allPrev = pickPreview(items);
     list.push({
       id: "deck-all",
       eyebrow: "ARCHIVE",
@@ -112,14 +116,12 @@ export function PitchDeckHome({
       description:
         "Seluruh koleksi referensi visual Vault by Satyourday dalam satu galeri masonry yang rapi dan mudah dicari.",
       count: items.length,
-      previewUrl: allPrev.url,
-      previewType: allPrev.type,
+      previews: pickPreviews(items),
       target: { kind: "all" },
     });
 
     for (const c of categories) {
       const subset = items.filter((i) => i.category === c.key);
-      const prev = pickPreview(subset);
       list.push({
         id: `deck-cat-${c.key}`,
         eyebrow: "CATEGORY",
@@ -127,15 +129,13 @@ export function PitchDeckHome({
         subtitle: c.subtitle,
         description: c.description,
         count: subset.length,
-        previewUrl: prev.url,
-        previewType: prev.type,
+        previews: pickPreviews(subset),
         target: { kind: "category", category: c.key },
       });
     }
 
     for (const board of boards) {
       const subset = items.filter((i) => i.board_id === board.id);
-      const prev = pickPreview(subset);
       list.push({
         id: `deck-board-${board.id}`,
         eyebrow: "BOARD",
@@ -145,8 +145,7 @@ export function PitchDeckHome({
           board.description ||
           `Moodboard khusus berisi ${subset.length} referensi pilihan untuk project ${board.name}.`,
         count: subset.length,
-        previewUrl: prev.url,
-        previewType: prev.type,
+        previews: pickPreviews(subset),
         target: { kind: "board", boardId: board.id },
       });
     }
@@ -167,7 +166,6 @@ export function PitchDeckHome({
 
   const total = cards.length;
   const [activeIndex, setActiveIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
   const [hoverPaused, setHoverPaused] = useState(false);
   const aboutSectionRef = useRef<HTMLDivElement | null>(null);
 
@@ -179,12 +177,12 @@ export function PitchDeckHome({
     setActiveIndex((prev) => (prev - 1 + total) % total);
   }, [total]);
 
-  // Smooth infinite auto-loop to the right every 3.5s
+  // Smooth infinite auto-loop to the right every 3.5s (pauses politely on hover)
   useEffect(() => {
-    if (paused || hoverPaused || total <= 1) return;
+    if (hoverPaused || total <= 1) return;
     const timer = setInterval(goNext, AUTO_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [paused, hoverPaused, total, goNext]);
+  }, [hoverPaused, total, goNext]);
 
   // Keyboard ← / → / Enter navigation
   useEffect(() => {
@@ -277,20 +275,23 @@ export function PitchDeckHome({
             const opacity = isCenter ? 1 : Math.max(0.28, 1 - absOffset * 0.42);
             const zIndex = Math.round(60 - absOffset * 15);
 
-            const surfaceClass =
-              card.variant === "dark"
-                ? "bg-[#0B0B0D] text-[#F5F5F2] border-white/15"
-                : card.variant === "charcoal"
-                ? "bg-[#1A1A1C] text-[#F5F5F2] border-white/15"
-                : "bg-[#FAFAFA] text-[#181818] border-[#D8D7D0]";
+            const isDark = card.variant !== "light";
+            const textClass = isDark ? "text-[#F5F5F2]" : "text-[#181818]";
+            const mutedClass = isDark ? "text-[#F5F5F2]/75" : "text-[#181818]/70";
+            const dividerClass = isDark ? "border-white/25" : "border-[#181818]/18";
+            const glassVeilClass = isDark
+              ? "bg-[#0B0B0D]/55 backdrop-blur-[12px]"
+              : "bg-[#FAFAFA]/62 backdrop-blur-[12px]";
+            const rimClass = isDark
+              ? "border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
+              : "border-white/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]";
 
-            const mutedClass =
-              card.variant === "light" ? "text-[#6B6B68]" : "text-[#F5F5F2]/60";
-
-            const dividerClass =
-              card.variant === "light"
-                ? "border-[#D8D7D0]"
-                : "border-white/15";
+            const gridColsClass =
+              card.previews.length <= 1
+                ? "grid-cols-1 grid-rows-1"
+                : card.previews.length === 2
+                ? "grid-cols-2 grid-rows-1"
+                : "grid-cols-2 grid-rows-2";
 
             return (
               <button
@@ -310,13 +311,63 @@ export function PitchDeckHome({
                   transition:
                     "transform 620ms cubic-bezier(0.16, 1, 0.3, 1), opacity 520ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 520ms cubic-bezier(0.16, 1, 0.3, 1)",
                   boxShadow: isCenter
-                    ? "0 34px 70px -18px rgba(11,11,13,0.32)"
-                    : "0 18px 40px -16px rgba(11,11,13,0.18)",
+                    ? "0 34px 70px -18px rgba(11,11,13,0.34)"
+                    : "0 18px 40px -16px rgba(11,11,13,0.20)",
                 }}
-                className={`absolute top-1/2 left-1/2 flex h-[232px] w-[min(88vw,420px)] cursor-pointer flex-col justify-between overflow-hidden rounded-[12px] border p-5 text-left sm:h-[258px] sm:w-[460px] sm:p-6 ${surfaceClass}`}
+                className={`absolute top-1/2 left-1/2 flex h-[238px] w-[min(86vw,420px)] cursor-pointer flex-col justify-between overflow-hidden rounded-[16px] border p-5 text-left sm:h-[264px] sm:w-[460px] sm:p-6 ${textClass} ${rimClass} ${
+                  isDark ? "bg-[#0B0B0D]" : "bg-[#FAFAFA]"
+                }`}
               >
-                {/* Top Row */}
-                <div className="flex items-start justify-between gap-4">
+                {/* Full-bleed background collage of up to 4 real references */}
+                {card.previews.length > 0 && (
+                  <div
+                    className={`pointer-events-none absolute inset-0 grid gap-1 p-1 ${gridColsClass}`}
+                  >
+                    {card.previews.map((media, mIdx) => (
+                      <div
+                        key={`${card.id}-m-${mIdx}`}
+                        className={`relative h-full w-full overflow-hidden rounded-[10px] ${
+                          card.previews.length === 3 && mIdx === 0
+                            ? "row-span-2"
+                            : ""
+                        }`}
+                      >
+                        {media.type === "video" ? (
+                          <video
+                            src={`${media.url}#t=0.1`}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="h-full w-full scale-105 object-cover"
+                          />
+                        ) : (
+                          <img
+                            src={media.url}
+                            alt=""
+                            className="h-full w-full scale-105 object-cover"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Liquid Glass Frosted Overlay — blurs references behind text for crisp readability */}
+                <div
+                  className={`pointer-events-none absolute inset-0 ${glassVeilClass}`}
+                />
+                {/* Subtle specular sheen across top-left glass edge */}
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: isDark
+                      ? "linear-gradient(135deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 42%, rgba(0,0,0,0.18) 100%)"
+                      : "linear-gradient(135deg, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.18) 45%, rgba(24,24,24,0.05) 100%)",
+                  }}
+                />
+
+                {/* Foreground Crisp Text Layer */}
+                <div className="relative z-10 flex items-start justify-between gap-4">
                   <div className="flex items-center gap-2.5">
                     <span className="font-mono-editorial text-[11px] font-bold tracking-[0.06em]">
                       {card.indexLabel}
@@ -333,56 +384,30 @@ export function PitchDeckHome({
                     >
                       {card.count} {card.count === 1 ? "item" : "items"}
                     </span>
-                    <ArrowUpRight className="h-4 w-4 shrink-0 opacity-80" />
+                    <ArrowUpRight className="h-4 w-4 shrink-0 opacity-85" />
                   </div>
                 </div>
 
-                {/* Middle Content */}
-                <div className="flex items-end justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-[clamp(1.7rem,3.4vw,2.55rem)] font-black leading-[0.98] tracking-[-0.04em]">
-                      {card.title}
-                    </h2>
-                    <p
-                      className={`mt-2 truncate font-serif-editorial text-lg italic leading-none ${mutedClass}`}
-                    >
-                      {card.subtitle}
-                    </p>
-                  </div>
-
-                  {card.previewUrl && (
-                    <div
-                      className={`h-22 w-18 shrink-0 overflow-hidden rounded-[6px] border sm:h-26 sm:w-22 ${dividerClass} bg-[#0B0B0D]/10`}
-                    >
-                      {card.previewType === "video" ? (
-                        <video
-                          src={`${card.previewUrl}#t=0.1`}
-                          muted
-                          playsInline
-                          preload="metadata"
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <img
-                          src={card.previewUrl}
-                          alt={card.title}
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                    </div>
-                  )}
+                <div className="relative z-10 my-auto py-3">
+                  <h2 className="truncate text-[clamp(1.85rem,3.6vw,2.65rem)] font-black leading-[0.98] tracking-[-0.04em] drop-shadow-sm">
+                    {card.title}
+                  </h2>
+                  <p
+                    className={`mt-2 truncate font-serif-editorial text-lg italic leading-none ${mutedClass}`}
+                  >
+                    {card.subtitle}
+                  </p>
                 </div>
 
-                {/* Bottom Rule */}
                 <div
-                  className={`flex items-center justify-between border-t pt-3 ${dividerClass}`}
+                  className={`relative z-10 flex items-center justify-between border-t pt-3 ${dividerClass}`}
                 >
                   <span
                     className={`font-mono-editorial text-[9px] uppercase tracking-[0.1em] ${mutedClass}`}
                   >
-                    Vault by Satyourday
+                    Satyourday. Vault
                   </span>
-                  <span className="font-mono-editorial text-[9px] uppercase tracking-[0.1em]">
+                  <span className="font-mono-editorial text-[9px] font-bold uppercase tracking-[0.1em]">
                     {isCenter ? "Open archive" : "Focus"}
                   </span>
                 </div>
@@ -423,20 +448,6 @@ export function PitchDeckHome({
                   />
                 ))}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setPaused((p) => !p)}
-                aria-label={paused ? "Resume auto-play" : "Pause auto-play"}
-                title={paused ? "Resume auto-play" : "Pause auto-play"}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D8D7D0] bg-[#F3F2EC] text-[#181818] transition-colors hover:border-[#181818]"
-              >
-                {paused ? (
-                  <Play className="h-3.5 w-3.5 fill-current" />
-                ) : (
-                  <Pause className="h-3.5 w-3.5" />
-                )}
-              </button>
 
               <button
                 type="button"
