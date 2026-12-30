@@ -276,18 +276,15 @@ export function PitchDeckHome({
             const zIndex = Math.round(60 - absOffset * 15);
 
             const isDark = card.variant !== "light";
+            const textClass = isDark ? "text-[#F5F5F2]" : "text-[#181818]";
+            const mutedClass = isDark ? "text-[#F5F5F2]/75" : "text-[#181818]/70";
+            const dividerClass = isDark ? "border-white/25" : "border-[#181818]/18";
+            const glassVeilClass = isDark
+              ? "bg-[#0B0B0D]/55 backdrop-blur-[12px]"
+              : "bg-[#FAFAFA]/62 backdrop-blur-[12px]";
             const rimClass = isDark
-              ? "border-white/25"
-              : "border-[#D8D7D0]";
-            const pillGlassClass = isDark
-              ? "border-white/25 bg-[#0B0B0D]/55 text-[#F5F5F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
-              : "border-white/75 bg-[#FAFAFA]/72 text-[#181818] shadow-[inset_0_1px_0_rgba(255,255,255,0.95)]";
-            const dockGlassClass = isDark
-              ? "border-white/25 bg-[#0B0B0D]/62 text-[#F5F5F2] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.3)]"
-              : "border-white/80 bg-[#FAFAFA]/76 text-[#181818] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.95)]";
-            const dockMutedClass = isDark
-              ? "text-[#F5F5F2]/75"
-              : "text-[#181818]/70";
+              ? "border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
+              : "border-white/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]";
 
             const gridColsClass =
               card.previews.length <= 1
@@ -317,19 +314,19 @@ export function PitchDeckHome({
                     ? "0 34px 70px -18px rgba(11,11,13,0.34)"
                     : "0 18px 40px -16px rgba(11,11,13,0.20)",
                 }}
-                className={`absolute top-1/2 left-1/2 flex h-[238px] w-[min(86vw,420px)] cursor-pointer flex-col justify-between overflow-hidden rounded-[16px] border p-3 text-left sm:h-[264px] sm:w-[460px] sm:p-3.5 ${rimClass} ${
+                className={`absolute top-1/2 left-1/2 flex h-[238px] w-[min(86vw,420px)] cursor-pointer flex-col justify-between overflow-hidden rounded-[16px] border p-5 text-left sm:h-[264px] sm:w-[460px] sm:p-6 ${textClass} ${rimClass} ${
                   isDark ? "bg-[#0B0B0D]" : "bg-[#FAFAFA]"
                 }`}
               >
-                {/* Full-bleed 100% SHARP collage of up to 4 real references */}
+                {/* Full-bleed background collage of up to 4 real references */}
                 {card.previews.length > 0 && (
                   <div
-                    className={`pointer-events-none absolute inset-0 grid gap-[3px] p-[3px] ${gridColsClass}`}
+                    className={`pointer-events-none absolute inset-0 grid gap-1 p-1 ${gridColsClass}`}
                   >
                     {card.previews.map((media, mIdx) => (
                       <div
                         key={`${card.id}-m-${mIdx}`}
-                        className={`relative h-full w-full overflow-hidden rounded-[12px] ${
+                        className={`relative h-full w-full overflow-hidden rounded-[10px] ${
                           card.previews.length === 3 && mIdx === 0
                             ? "row-span-2"
                             : ""
@@ -341,13 +338,13 @@ export function PitchDeckHome({
                             muted
                             playsInline
                             preload="metadata"
-                            className="h-full w-full object-cover"
+                            className="h-full w-full scale-105 object-cover"
                           />
                         ) : (
                           <img
                             src={media.url}
                             alt=""
-                            className="h-full w-full object-cover"
+                            className="h-full w-full scale-105 object-cover"
                           />
                         )}
                       </div>
@@ -355,41 +352,63 @@ export function PitchDeckHome({
                   </div>
                 )}
 
-                {/* Subtle top edge pills in Liquid Glass (keeps collage crisp underneath!) */}
-                <div className="relative z-10 flex items-center justify-between gap-2">
-                  <span
-                    className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1 font-mono-editorial text-[9.5px] uppercase tracking-[0.1em] backdrop-blur-md ${pillGlassClass}`}
-                  >
-                    <strong className="font-bold">{card.indexLabel}</strong>
-                    <span className="opacity-80">{card.eyebrow}</span>
-                  </span>
+                {/* Liquid Glass Frosted Overlay — blurs references behind text for crisp readability */}
+                <div
+                  className={`pointer-events-none absolute inset-0 ${glassVeilClass}`}
+                />
+                {/* Subtle specular sheen across top-left glass edge */}
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: isDark
+                      ? "linear-gradient(135deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 42%, rgba(0,0,0,0.18) 100%)"
+                      : "linear-gradient(135deg, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.18) 45%, rgba(24,24,24,0.05) 100%)",
+                  }}
+                />
 
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono-editorial text-[9.5px] uppercase tracking-[0.08em] backdrop-blur-md ${pillGlassClass}`}
-                  >
-                    <span>
+                {/* Foreground Crisp Text Layer */}
+                <div className="relative z-10 flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono-editorial text-[11px] font-bold tracking-[0.06em]">
+                      {card.indexLabel}
+                    </span>
+                    <span
+                      className={`font-mono-editorial text-[10px] uppercase tracking-[0.1em] ${mutedClass}`}
+                    >
+                      {card.eyebrow}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`font-mono-editorial text-[10px] uppercase tracking-[0.08em] ${mutedClass}`}
+                    >
                       {card.count} {card.count === 1 ? "item" : "items"}
                     </span>
-                    <ArrowUpRight className="h-3 w-3 opacity-85" />
-                  </span>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 opacity-85" />
+                  </div>
                 </div>
 
-                {/* Bottom Floating Liquid Glass Dock — blurs ONLY behind text! */}
+                <div className="relative z-10 my-auto py-3">
+                  <h2 className="truncate text-[clamp(1.85rem,3.6vw,2.65rem)] font-black leading-[0.98] tracking-[-0.04em] drop-shadow-sm">
+                    {card.title}
+                  </h2>
+                  <p
+                    className={`mt-2 truncate font-serif-editorial text-lg italic leading-none ${mutedClass}`}
+                  >
+                    {card.subtitle}
+                  </p>
+                </div>
+
                 <div
-                  className={`relative z-10 flex items-end justify-between gap-3 rounded-[12px] border px-4 py-3 backdrop-blur-xl ${dockGlassClass}`}
+                  className={`relative z-10 flex items-center justify-between border-t pt-3 ${dividerClass}`}
                 >
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-[clamp(1.35rem,2.6vw,1.85rem)] font-black leading-[1] tracking-[-0.04em]">
-                      {card.title}
-                    </h2>
-                    <p
-                      className={`mt-1 truncate font-serif-editorial text-sm italic leading-tight sm:text-base ${dockMutedClass}`}
-                    >
-                      {card.subtitle}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-mono-editorial text-[9px] font-bold uppercase tracking-[0.1em] opacity-85">
-                    {isCenter ? "Open ↗" : "Focus"}
+                  <span
+                    className={`font-mono-editorial text-[9px] uppercase tracking-[0.1em] ${mutedClass}`}
+                  >
+                    Satyourday. Vault
+                  </span>
+                  <span className="font-mono-editorial text-[9px] font-bold uppercase tracking-[0.1em]">
+                    {isCenter ? "Open archive" : "Focus"}
                   </span>
                 </div>
               </button>
