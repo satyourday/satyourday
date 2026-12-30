@@ -19,10 +19,18 @@ export default async function HomePage({
   const forceReadOnly = sp?.view === "readonly";
 
   if (!isSupabaseConfigured()) {
-    const [items, boards] = await Promise.all([
-      localListReferences(),
-      localListBoards(),
-    ]);
+    let items: VaultReference[] = [];
+    let boards: Board[] = [];
+    try {
+      [items, boards] = await Promise.all([
+        localListReferences(),
+        localListBoards(),
+      ]);
+    } catch {
+      // Read-only serverless filesystem fallback (e.g. Vercel before env vars are set)
+      items = [];
+      boards = [];
+    }
     const auth: AuthState = {
       mode: "local",
       authenticated: !forceReadOnly,
@@ -39,33 +47,47 @@ export default async function HomePage({
     );
   }
 
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let items: VaultReference[] = [];
+  let boards: Board[] = [];
+  let userEmail: string | null = null;
+  let hasUser = false;
 
-  const canEdit = Boolean(user && isEmailAllowed(user.email)) && !forceReadOnly;
+  try {
+    const supabase = await createServerSupabaseClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    hasUser = Boolean(user);
+    userEmail = user?.email || null;
 
-  const [{ data: refs }, { data: boardRows }] = await Promise.all([
-    supabase
-      .from("references")
-      .select("*")
-      .order("created_at", { ascending: false }),
-    supabase.from("boards").select("*").order("name", { ascending: true }),
-  ]);
+    const [{ data: refs }, { data: boardRows }] = await Promise.all([
+      supabase
+        .from("references")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      supabase.from("boards").select("*").order("name", { ascending: true }),
+    ]);
+
+    items = (refs as VaultReference[]) || [];
+    boards = (boardRows as Board[]) || [];
+  } catch (err) {
+    console.error("[Vault] Supabase load failed:", err);
+  }
+
+  const canEdit = Boolean(hasUser && isEmailAllowed(userEmail)) && !forceReadOnly;
 
   const auth: AuthState = {
     mode: "supabase",
-    authenticated: Boolean(user),
+    authenticated: hasUser,
     canEdit,
-    email: user?.email || null,
+    email: userEmail,
     allowedEmail: getAllowedEmail(),
   };
 
   return (
     <VaultClient
-      initialItems={(refs as VaultReference[]) || []}
-      initialBoards={(boardRows as Board[]) || []}
+      initialItems={items}
+      initialBoards={boards}
       auth={auth}
     />
   );

@@ -231,7 +231,6 @@ function createSeedDatabase(): LocalDatabase {
 }
 
 async function readDb(): Promise<LocalDatabase> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
   try {
     const raw = await fs.readFile(DB_PATH, "utf-8");
     const parsed = JSON.parse(raw) as LocalDatabase;
@@ -242,7 +241,11 @@ async function readDb(): Promise<LocalDatabase> {
     };
   } catch {
     const seed = createSeedDatabase();
-    await writeDb(seed);
+    try {
+      await writeDb(seed);
+    } catch {
+      // Ignore write failures on read-only serverless filesystems (e.g. Vercel)
+    }
     return seed;
   }
 }
